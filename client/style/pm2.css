@@ -1,595 +1,575 @@
-
-.cards{
-    display: flex;
-    width: calc(100% - 2rem);
-    height: 100%;
-    gap: 1rem;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-content: flex-start;
+/* =========================================
+   Resource Cards Grid (PM2, Cloudflare, Ngrok)
+   ========================================= */
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr));
+    gap: 1.1rem;
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto;
+    align-items: stretch;
 }
 
-.server-card{
-    background-color: var(--main-colour);
-    box-shadow: 0px 0px 10px 2px var(--main-colour);
-    padding: 1rem;
-    width: 10rem;
-    height: 10rem;
-    border-radius: 20px;
+.server-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    min-height: 11.5rem;
     display: flex;
     flex-direction: column;
-    gap: 1.2rem;
+    justify-content: space-between;
+    gap: 0.9rem;
+    color: var(--text-on-dark);
+    box-shadow: var(--shadow-card);
+    transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 
-.pm2-card-name{
+.server-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-border);
+    box-shadow: var(--shadow-card-hover);
+}
+
+.pm2-card-name {
+    font-size: 1.08rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #ffffff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.edit-server-button{
-    background-color: var(--accent-colour);
-    color: white;
-    box-shadow: 0px 0px 5px 1px var(--accent-colour);
-    border: none;
-    outline: none;
-    border-radius: 5px;
+.pm2-card-port {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.88rem;
+    color: var(--text-on-dark-muted);
+}
+
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.86rem;
+    color: var(--text-on-dark-muted);
+}
+
+.status p {
+    font-size: 0.86rem;
+    color: var(--text-on-dark-muted);
+}
+
+.status-circle {
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background-color: #71717a;
+    flex-shrink: 0;
+}
+
+.status-circle.online {
+    background-color: var(--status-online);
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+.status-circle.offline {
+    background-color: var(--status-offline);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+.status-circle.errored {
+    background-color: var(--status-errored);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
+.status-circle.launching {
+    background-color: var(--status-launching);
+    box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.2);
+}
+
+.status-circle.stopping {
+    background-color: var(--status-stopping);
+    box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.2);
+}
+
+.edit-server-button,
+.edit-tunnel-button {
     width: 100%;
-    font-size: 1rem;
-    transition: 0.2s;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: var(--accent-colour);
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+    margin-top: auto;
 }
 
-.edit-card-button:hover{
-    box-shadow: 0px 0px 10px 3px var(--accent-colour);
+.edit-server-button:hover,
+.edit-tunnel-button:hover {
+    background-color: var(--accent-hover);
 }
 
-.status{
-    display: flex;
-    flex-direction: row;
-    width: auto;
-    gap: 1rem;
-    align-items: center;
+.edit-server-button:active,
+.edit-tunnel-button:active {
+    transform: scale(0.98);
 }
 
-.status-circle{
-    width: 1rem;
-    height: 1rem;
-    background-color: gray;
-    border: solid;
-    border-radius: 100%;
-    border-width: 3px;
-    box-shadow: 0px 0px 5px 1px gray;
-}
-
-.status-circle.online{
-    background-color: green;
-    box-shadow: 0px 0px 5px 1px green;
-}
-
-.status-circle.offline{
-    background-color: red;
-    box-shadow: 0px 0px 5px 1px red;
-}
-
-.status-circle.errored{
-    background-color: orange;
-    box-shadow: 0px 0px 5px 1px orange;
-}
-
-.status-circle.launching{
-    background-color: cyan;
-    box-shadow: 0px 0px 5px 1px cyan;
-}
-
-.status-circle.stopping{
-    background-color: purple;
-    box-shadow: 0px 0px 5px 1px purple;
-}
-
-#add-server-card{
-    align-items: center;
+/* Add New Resource Card */
+#add-server-card,
+.add-resource-card {
     order: 999;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+    border: 1.5px dashed var(--border-light-strong);
+    box-shadow: none;
+    color: var(--text-on-light);
+    gap: 0.75rem;
 }
 
-.new-server{
-    font-size: 5rem;
-    outline: solid;
-    outline-color: var(--accent-colour);
-    color: white;
-    width: 100%;
-    height: 100%;
+#add-server-card:hover,
+.add-resource-card:hover {
+    background-color: var(--bg-canvas-elevated);
+    border-color: var(--accent-colour);
+    box-shadow: var(--shadow-card);
+}
+
+.add-resource-card .pm2-card-name {
+    color: var(--text-on-light);
+    font-size: 0.98rem;
+}
+
+.new-server {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
     border: none;
-    border-radius: 5px;
     background-color: var(--accent-colour);
-    box-shadow: 0px 0px 10px 2px var(--accent-colour);
-    transition: 0.2s;
+    color: #ffffff;
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
 }
 
-.new-server:hover{
-    text-shadow: 0px 0px 20px white;
-    box-shadow: 0px 0px 20px 5px var(--accent-colour);
+.new-server:hover {
+    background-color: var(--accent-hover);
+    transform: scale(1.06);
 }
 
-#overlay-shadow{
-    width: 100dvw;
-    height: 100dvh;
+.new-server:active {
+    transform: scale(0.96);
+}
+
+/* =========================================
+   Modals & Overlays
+   ========================================= */
+#overlay-shadow {
     position: fixed;
-    top: 0%;
-    left: 0%;
-    background-color: black;
-    opacity: 0%;
-    transition: 0.3s;
+    inset: 0;
+    background-color: rgba(10, 10, 12, 0.65);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
     pointer-events: none;
+    transition: opacity var(--dur-base) ease;
+    z-index: 100;
 }
 
-#overlay-shadow.appear{
-    opacity: 50%;
+#overlay-shadow.appear {
+    opacity: 1;
     pointer-events: all;
 }
 
-.server-overlay{
-    display: flex;
+.server-overlay {
     position: fixed;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, -50%);
-    width: 80%;
-    /* max-height: 80%; */
-    height: auto;
+    transform: translate(-50%, -48%) scale(0.97);
+    width: min(92vw, 40rem);
+    max-height: 90dvh;
     overflow-y: auto;
     overflow-x: hidden;
-    flex-wrap: wrap;
-    background-color: var(--main-colour);
-    border-radius: 2rem;
-    box-shadow: 0px 0px 10px 2px var(--accent-colour);
-    transition: 0.3s;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    padding: 1.35rem 1.5rem 1.5rem;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark-strong);
+    border-top: 3px solid var(--accent-colour);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-modal);
+    color: var(--text-on-dark);
+    opacity: 0;
     pointer-events: none;
-    opacity: 0%;
-    border: solid;
-    border-color: var(--accent-colour);
-    border-width: 4px;
-    flex-direction: column;
-    justify-content: start;
-    gap: 1rem;
+    transition: opacity var(--dur-base) ease, transform var(--dur-base) var(--ease-out);
+    z-index: 110;
 }
 
-.server-overlay.appear{
+.server-overlay.appear {
+    opacity: 1;
     pointer-events: all;
-    opacity: 100%;
+    transform: translate(-50%, -50%) scale(1);
 }
 
-.server-overlay-buttons{
-    display: flex;
-    justify-content: center;
-    gap: 1rem;
-    width: calc(100% - 2rem);
-    margin-left: 1rem;
-    margin-right: 1rem;
-    height: auto;
-    padding: 2rem;
-    box-sizing: border-box;
-}
-
-.server-overlay-button{
-    width: 10rem;
-    height: 3rem;
-    border: solid;
-    outline: none;
-    background-color: var(--main-colour);
-    box-shadow: 0px 0px 3px 1px var(--accent-colour);
-    color: white;
-    font-size: 1.5rem;
-    transition: 0.2s;
-    border-color: var(--accent-colour);
-    border-radius: 1rem;
-    border-width: 2px;
-    text-align: center;
+.server-top-bar-div {
     display: flex;
     align-items: center;
-    justify-content: center;
-}
-
-.server-overlay-button:hover{
-    box-shadow: 0px 0px 3px 2px var(--accent-colour);
-    background-color: var(--accent-colour);
-}
-
-.server-overlay-button.top-bar{
-    width: 3rem;
-    height: 3rem;
-}
-
-#delete-edit-server-overlay-button{
-    background-image: url("/assets/delete.png");
-    background-size: contain;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-color: transparent;
-    box-shadow: none;
-    border: none;
-}
-
-.server-top-bar-div{
-    display:flex;
-    width: calc(100% - 2rem);
-    align-items: center;
-    margin-left: 1rem;
-    margin-right: 1rem;
-    margin-top: 1rem;
     justify-content: space-between;
-    box-sizing: border-box;
-}
-
-.server-name-div{
-    width: calc(100% - 2rem);
-    display: flex;
-    justify-content: center;
-    margin-left: 1rem;
-    margin-right: 1rem;
-    box-sizing: border-box;
-}
-
-.server-info-div{
-    display: flex;
-    width: calc(100% - 2rem);
-    margin-left: 1rem;
-    margin-right: 1rem;
-    justify-content: space-between;
-    box-sizing: border-box;
-    padding: 1rem;
-    border: none;
-    border-width: 3px;
-    border-radius: 1rem;
-    /* border-color: var(--darker-accent-colour); */
-    background-color: var(--lighter-main-colour);
-    box-shadow: 0px 0px 5px 1px var(--lighter-main-colour);
-}
-
-.website-server-info-div, .website-server-usage-div{
-    width: 48%;
-    background-color: var(--main-colour);
-    border-radius: 1rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.5rem;
-    box-sizing: border-box;
-}
-
-.server-usage-text{
-    font-size: 2rem;
-}
-
-
-.change-port-div{
-    width: calc(100% - 2rem);
-    margin-left: 1rem;
-    margin-right: 1rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--lighter-main-colour);
-    box-sizing: border-box;
-    padding: 1rem;
-    border: none;
-    border-width: 3px;
-    border-radius: 1rem;
-    /* border-color: var(--darker-accent-colour); */
-    background-color: var(--lighter-main-colour);
-    box-shadow: 0px 0px 5px 1px var(--lighter-main-colour);
     gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.new-server-input.change-port{
-    width: 15rem;
-    font-size: 1.4rem;
-    padding: 0.5rem;
-    border-radius: 1rem;
-}
-
-.value-text{
-    font-size: 2rem;
-}
-
-.label-text{
-    font-size: 2rem;
-}
-
-.new-server-input{
-    font-size: 1.5rem;
-    background-color: var(--main-colour);
-    border: solid;
-    border-width: 2px;
-    border-radius: 4px;
-    border-color: var(--accent-colour);
-    box-shadow: 0px 0px 4px 1px var(--accent-colour);
-    text-shadow: 0px 0px 5px white;
-    /* width: 30rem; */
-    width: 80%;
-    box-sizing: border-box;
-    padding: 0.3rem;
-}
-
-.new-server-input:focus{
-    outline: none;
-}
-
-.new-server-input::placeholder{
-    text-shadow: none;
-}
-
-.new-server-input.full-width{
     width: 100%;
 }
 
-.checkbox-div{
+.modal-heading {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+}
+
+.server-name-div {
+    width: 100%;
+    display: flex;
+    justify-content: flex-start;
+}
+
+#server-overlay-name {
+    font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.server-info-div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    width: 100%;
+}
+
+.website-server-info-div,
+.website-server-usage-div {
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.65rem;
+}
+
+.label-text,
+.small-label-text {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--text-on-dark-muted);
+    font-family: var(--font-sans);
+}
+
+.server-usage-text {
+    font-size: 0.92rem;
+}
+
+.server-info-div .value-text {
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+#server-overlay-status {
+    text-transform: capitalize;
+}
+
+/* Change Port Bar */
+.change-port-div {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.9rem 1rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+}
+
+.new-server-input {
+    flex: 1 1 12rem;
+    min-width: 0;
+    min-height: 2.6rem;
+    padding: 0.55rem 0.8rem;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-dark-strong);
+    border-radius: var(--radius-sm);
+    color: #ffffff;
+    font-size: 0.92rem;
+    font-family: var(--font-mono);
+    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.new-server-input:focus {
+    outline: none;
+    border-color: var(--accent-colour);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.new-server-input::placeholder {
+    color: #71717a;
+    font-family: var(--font-sans);
+}
+
+.new-server-input.full-width {
+    width: 100%;
+    flex: 0 0 auto;
+}
+
+#change-port-info-text {
+    flex-basis: 100%;
+    font-size: 0.84rem;
+    color: #fca5a5;
+    min-height: 1.1em;
+}
+
+#change-port-info-text:empty {
+    display: none;
+}
+
+/* Modal Buttons */
+.server-overlay-buttons {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    width: 100%;
+    padding-top: 0.25rem;
+}
+
+.server-overlay-button {
+    min-height: 2.65rem;
+    padding: 0.55rem 1.15rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-dark-strong);
+    background-color: var(--bg-surface-raised);
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
-    gap: 1rem;
-    width: calc(100% - 2rem);
-    margin: 1rem;
-    margin-bottom: 0px;
-    padding: 0.5rem;
-    box-sizing: border-box;
-    background-color: var(--lighter-main-colour);
-    border-radius: 0.7rem;
-    border: none;
+    gap: 0.45rem;
+    transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 
-.checkbox-div label{
-    font-size: 1.5rem;
+.server-overlay-button:hover {
+    background-color: var(--bg-surface-hover);
+    border-color: rgba(255, 255, 255, 0.25);
 }
 
-.checkbox-style{
+.server-overlay-button:active {
+    transform: scale(0.98);
+}
+
+.primary-modal-btn {
+    background-color: var(--accent-colour);
+    border-color: var(--accent-colour);
+}
+
+.primary-modal-btn:hover {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+.server-overlay-button.top-bar {
+    width: 2.4rem;
+    height: 2.4rem;
+    min-height: 2.4rem;
+    padding: 0;
+    font-size: 1rem;
+}
+
+.icon-danger-btn {
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.28);
+    background-color: rgba(150, 0, 0, 0.16);
+}
+
+.icon-danger-btn:hover {
+    background-color: var(--accent-colour);
+    border-color: var(--accent-colour);
+    color: #ffffff;
+}
+
+.icon-danger-btn svg {
+    width: 1.05rem;
+    height: 1.05rem;
+}
+
+.icon-close-btn {
+    color: var(--text-on-dark-muted);
+}
+
+.icon-close-btn:hover {
+    color: #ffffff;
+}
+
+.overlay-link-wrap {
+    text-decoration: none;
+}
+
+/* New Server Modal Specifics */
+.checkbox-div {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.8rem 1rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+}
+
+.checkbox-div label {
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-on-dark);
+    cursor: pointer;
+}
+
+.checkbox-style {
     appearance: none;
     -webkit-appearance: none;
-    width: 1.5rem;
-    height: 1.5rem;
-    background-color: var(--accent-colour);
-    border: solid;
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 0.3rem;
+    border: 1.5px solid var(--border-dark-strong);
+    background-color: var(--bg-input);
     cursor: pointer;
-    border-radius: 0.5rem;
-    border: solid;
-    border-color: var(--accent-colour);
-    transition: all 0.1s ease-in-out;
-    place-content: center;
+    position: relative;
+    flex-shrink: 0;
+    transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
 .checkbox-style:checked {
-  background-color: rgb(0, 148, 12);
-  border-color: rgb(0, 148, 12);
+    background-color: var(--accent-colour);
+    border-color: var(--accent-colour);
 }
 
-.create-server-section{
+.checkbox-style:checked::after {
+    content: "";
+    position: absolute;
+    left: 0.32rem;
+    top: 0.12rem;
+    width: 0.32rem;
+    height: 0.62rem;
+    border: solid #ffffff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.create-server-section {
     width: 100%;
     display: flex;
-    flex-shrink: 0;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.9rem;
 }
 
-.new-server-inputs-div{
-    width: calc(100% - 2rem);
-    margin-left: 1rem;
-    margin-right: 1rem;
+.new-server-inputs-div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    width: 100%;
+}
+
+.inputs-section-holder-div {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.9rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+}
+
+.inputs-section-holder-div.column {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0.7rem;
+}
+
+.validation-panel p {
+    font-size: 0.84rem;
+    color: var(--text-on-dark-muted);
+    padding: 0.35rem 0.5rem;
+    border-radius: var(--radius-sm);
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+.new-server-input-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+}
+
+.input-button {
+    flex-shrink: 0;
+    min-height: 2.6rem;
+    padding: 0.45rem 0.9rem;
+}
+
+.ecosystem-file-details-div {
     display: flex;
     justify-content: space-between;
-    background-color: var(--lighter-main-colour);
-    border: none;
-    border-radius: 1rem;
-    box-sizing: border-box;
-    padding: 2rem;
     gap: 1rem;
+    padding: 0.85rem 1rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: 0.88rem;
+    color: var(--text-on-dark-muted);
 }
 
-.inputs-section-holder-div{
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    width: 48%;
-    gap: 1rem;
-    background-color: var(--main-colour);
-    box-sizing: border-box;
-    padding: 1rem;
-    border: none;
-    border-radius: 1rem;
+@media (max-width: 768px) {
+    .cards {
+        grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+        gap: 0.85rem;
+    }
+
+    .server-overlay {
+        padding: 1.15rem;
+    }
+
+    .server-info-div,
+    .new-server-inputs-div {
+        grid-template-columns: 1fr;
+    }
+
+    .server-overlay-buttons {
+        justify-content: stretch;
+    }
+
+    .server-overlay-buttons .server-overlay-button {
+        flex: 1 1 auto;
+    }
 }
 
-.inputs-section-holder-div.column{
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+@media (max-width: 600px) {
+    .cards {
+        grid-template-columns: 1fr;
+    }
 }
 
-
-.new-server-input-info{
-    width: 100%;
-    height: max-content;
-    flex-direction: row;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    word-break: normal;
-    flex-wrap: wrap;
-    white-space: normal;
-    flex: 1;
-    
-}
-
-.new-server-input-info p{
-    flex: 1;
-    white-space: normal;
-    word-break: break-all;
-}
-
-.inputs-section-holder-div p{
-        text-align: center;
-}
-
-.input-button{
-    height: 2.4rem;
-    border-radius: 0.4rem;
-    width: 30%;
-}
-
-.ecosystem-file-details-div{
-    width: calc(100% - 2rem);
-    margin-left: 1rem;
-    margin-right: 1rem;
-    background-color: var(--lighter-main-colour);
-    display: flex;
-    justify-content: space-evenly;
-    box-sizing: border-box;
-    padding: 1rem;
-    border: none;
-    border-radius: 1rem;
-}
-
-#server-overlay-name{
-    font-size: 4rem;
-}
-
-@media (max-width: 768px){
-    .cards{
-        margin-left: 0;
-        width: 100%;
-    }
-    .server-card{
-        width: 7rem;
-        height: 7rem;
-        padding: 0.5rem;
-        gap: 0.5rem;
-    }
-    #server-overlay-name{
-        font-size: 2rem;
-    }
-    #server-overlay-port{
-        font-size: 1rem;
-    }
-    #server-overlay-status{
-        font-size: 1rem;
-    }
-    .server-usage-text{
-        font-size: 0.7rem;
-    }
-    .server-overlay-buttons{
-        padding: 1rem;
-        padding-top: 0px;
-    }
-    .server-overlay-button{
-        font-size: 0.8rem;
-        height: 2rem;
-        width: 5rem;;
-        padding: 0.5rem;
-        border-radius: 0.5rem;
-    }
-    .server-overlay-button.top-bar{
-        width: 2rem;
-        height: 2rem;
-        border-radius: 0.5rem;
-    }
-    .new-server-input.change-port{
-        width: 10rem;
-        font-size: 0.7rem;
-        border-radius: 0.5rem;
-    }
-    #server-overlay-uptime{
-        font-size: 0.5rem;
-    }
-    .pm2-card-name{
-        font-size: 1rem;
-    }
-    .server-usage-text{
-        font-size: 0.5rem;
-    }
-    .label-text{
-        font-size: 1rem;
-    }
-    .small-label-text{
-        font-size: 0.5rem;
-    }
-    #add-server-card{
-        padding: 0.5rem;
-        max-width: 7rem;
-        max-height: 7rem;
-    }
-    #new-server-button{
-        font-size: 3rem;
-        width: 80%;
-        height: 70%;
-        gap: 1rem;
-    }
-
-    .new-server-input{
-        width: 5rem;
-        font-size: 0.6rem;
-    }
-
-    .new-server-inputs-div{
-        padding: 0.5rem;
-        gap: 0.5rem;
-    }
-
-    .inputs-section-holder-div{
-        padding: 1rem;
-        flex-direction: column;
-        gap: 0.67rem;
-    }
-
-    .inputs-section-holder-div p{
-        font-size: 0.75rem;
-    }
-
-    .input-button{
-        font-size: 0.5rem;
-        height: 1rem;
-        border-radius: 0.5rem;
-    }
-
-    .new-server-input-info p{
-        font-size: 0.75rem;
-    }
-
-    .new-server-input-info{
-        gap: 0.5rem;
-    }
-
-    .checkbox-style{
-        width: 0.75rem;
-        height: 0.75rem;
-        border-radius: 0.2rem;
-    }
-
-    label[for="ecosystem-checkbox"]{
-        font-size: 0.65rem;
-    }
-
-}
-
-@media screen and (max-height: 500px) and (orientation: landscape) {
-    
-    #edit-server-overlay h3 {
-        font-size: 1.2rem;
-        margin-bottom: 0.5rem;
-    }
-
-    #edit-server-overlay p {
-        font-size: 0.9rem;
-        margin: 0.2rem 0;
-    }
-
-
-    #edit-server-overlay button {
-        padding: 0.4rem 0.8rem;
-        font-size: 0.9rem;
-    }
-    
-    #edit-server-overlay {
-        gap: 0.5rem;
-        padding: 1rem;
+@media (max-width: 600px) {
+    .cards {
+        grid-template-columns: 1fr;
     }
 }

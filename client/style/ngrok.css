@@ -1,54 +1,27 @@
-#add-ngrok-card{
+/* =========================================
+   Ngrok Temp Tunnels Overrides
+   ========================================= */
+#add-ngrok-card {
     order: 999;
 }
 
-.server-card.ngrok-card{
-    border-width: 2px;
-    border: solid;
-    border-color: var(--lighter-main-colour);
-    display: flex;
-    justify-content: space-between;
-    overflow-y: auto;
-    align-items: center;
+.server-card.ngrok-card p {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.88rem;
+    color: var(--text-on-dark-muted);
 }
 
-#delete-edit-ngrok-overlay-button{
-    background-image: url("/assets/delete.png");
-    background-size: contain;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-color: transparent;
-    box-shadow: none;
-    border: none;
+.ngrok-overlay-name {
+    font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+    font-weight: 700;
+    color: #ffffff;
 }
 
-.ngrok-overlay-name{
-    font-size: 3rem;
+.tunnel-data-div.ngrok-data-div {
+    grid-template-columns: 1fr;
 }
 
-.tunnel-details-section.ngrok-tunnel-section{
-    width: 80%;
-}
-
-.tunnel-data-div.ngrok-data-div{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-@media (max-width: 768px){
-    #new-ngrok-button{
-        font-size: 3rem;
-        width: 80%;
-        height: 70%;
-        gap: 1rem;
-    }
-    #add-ngrok-tunnel-card{
-        padding: 0.5rem;
-        max-width: 7rem;
-        max-height: 7rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-evenly;
-    }
+.tunnel-details-section.ngrok-tunnel-section {
+    width: 100%;
 }

@@ -1,240 +1,143 @@
-
-#add-tunnel-card{
+/* =========================================
+   Cloudflare Tunnels Overrides & Modals
+   ========================================= */
+#add-tunnel-card {
     order: 999;
+    border: 1.5px dashed var(--border-light-strong);
 }
 
-.server-card.cloudflare-card{
-    border-width: 2px;
-    border: solid;
+#add-tunnel-card:hover {
     border-color: var(--accent-colour);
-    display: flex;
-    justify-content: space-between;
-    overflow-y: auto;
-    align-items: center;
 }
 
-#edit-tunnel-overlay{
-    gap: 0.5rem;
+.server-card.cloudflare-card:not(.add-resource-card) {
+    border-color: var(--border-dark);
 }
 
-.edit-tunnel-button{
-    background-color: var(--accent-colour);
-    color: white;
-    box-shadow: 0px 0px 5px 1px var(--accent-colour);
-    border: none;
-    outline: none;
-    border-radius: 5px;
+.server-card.cloudflare-card:not(.add-resource-card):hover {
+    border-color: var(--accent-border);
+}
+
+.tunnel-name-div {
     width: 100%;
-    font-size: 1rem;
-    transition: 0.2s;
-}
-
-.tunnel-name-div{
-    width: calc(100% - 2rem);
     display: flex;
-    justify-content: center;
-    margin-left: 1rem;
-    margin-right: 1rem;
-    box-sizing: border-box;
+    justify-content: flex-start;
 }
 
-#tunnel-overlay-name{
-    font-size: 4rem;
+#tunnel-overlay-name,
+.tunnel-overlay-name {
+    font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+    font-weight: 700;
+    color: #ffffff;
+    word-break: break-word;
 }
 
-.tunnel-overlay-title{
-    font-size: 3rem;
+.tunnel-overlay-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #ffffff;
 }
 
-#delete-edit-tunnel-overlay-button{
-    background-image: url("/assets/delete.png");
-    background-size: contain;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-color: transparent;
-    box-shadow: none;
-    border: none;
-}
-
-.tunnel-data-div{
-    display: flex;
-    flex-direction: row;
-    justify-content: space-evenly;
-    box-sizing: border-box;
-    margin: 1rem;
-    margin-top: 0;
-    padding: 1rem;
-    border-radius: 1rem;
-    background-color: var(--lighter-main-colour);
-    box-shadow: 0px 0px 5px 1px var(--lighter-main-colour);
-    height: max-content;
-    width: calc(100% - 2rem);
-}
-
-.tunnel-details-section, .tunnel-domains-section{
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--main-colour);
-    border-radius: 1rem;
-    box-sizing: border-box;
-    padding: 1rem;
-    width: 45%;
-    position: relative;
-    text-align: center;
-}
-
-#tunnel-domain-separator-div{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-}
-
-#tunnel-domains-title{
-    position: absolute;
-    top: 0.5rem;
-    font-size: 2rem;
-}
-
-#tunnel-domains-div{
-    margin-top: 3rem;
-    background-color: var(--lighter-main-colour);
+.tunnel-data-div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
     width: 100%;
-    height: 10rem;
-    overflow-y: auto;
-    gap: 0.5rem;
+}
+
+.tunnel-details-section,
+.tunnel-domains-section {
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    padding: 1rem;
     display: flex;
     flex-direction: column;
-    border-radius: 0.8rem;
-    box-sizing: border-box;
-    padding: 1rem;
-    box-shadow: 0px 0px 5px 1px var(--lighter-main-colour);
-    overflow-x: hidden;
+    gap: 0.65rem;
+    min-width: 0;
+}
 
+.tunnel-detail-p {
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--text-on-dark-muted);
+    word-break: break-word;
+}
+
+.tunnel-detail-p b {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+#tunnel-domains-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-on-dark-muted);
+}
+
+#tunnel-domains-div {
+    max-height: 11rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding-right: 0.25rem;
     scrollbar-width: thin;
-    scrollbar-color: var(--accent-colour) var(--darker-accent-colour);
+    scrollbar-color: var(--accent-colour) transparent;
 }
 
-#tunnel-domains-div::-webkit-scrollbar{
-    width: 0.5rem;
+#tunnel-domains-div::-webkit-scrollbar {
+    width: 0.35rem;
 }
 
-#tunnel-domains-div::-webkit-scrollbar-track{
-    background: var(--darker-accent-colour);
-    border-radius: 0.8rem;
-}
-
-#tunnel-domains-div::-webkit-scrollbar-thumb{
+#tunnel-domains-div::-webkit-scrollbar-thumb {
     background-color: var(--accent-colour);
-    border-radius: 0.8rem;
+    border-radius: 999px;
 }
 
-.center-div-text{
+.center-div-text,
+.tunnel-domain-separator {
     display: flex;
-    align-items: center;
-    justify-content: center;
     flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-dark);
 }
 
-.tunnel-domain-separator{
-    box-sizing: border-box;
-    padding: 0px;
-}
-
-.domain-text{
+.domain-text {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--text-on-dark-muted);
     word-break: break-all;
 }
 
-.tunnel-detail-p{
-    font-size: 1.5rem;
-}
-
-.checkbox-div.cloudflare-checkbox{
-    margin-top: 0px;
+.domain-text b {
+    color: #ffffff;
+    font-family: var(--font-sans);
+    font-weight: 600;
 }
 
 .inputs-section-holder-div.cloudflare-tunnel {
-    width: calc(100% - 4rem);
-    background-color: var(--lighter-main-colour);
-    margin: 2rem;
-    margin-top: 0px;
-    margin-bottom: 0px;
-    padding: 1.5rem;
+    width: 100%;
+    margin: 0;
+    padding: 1rem;
 }
 
-.new-server-input.cloudflare-input{
-    width: 70%;
+.new-server-input.cloudflare-input {
+    width: 100%;
+    flex: 0 0 auto;
 }
 
-.server-overlay-buttons.cloudflare-tunnel{
-    padding: 1.5rem;
-    padding-top: 0px;
+.server-overlay-buttons.cloudflare-tunnel {
+    padding-top: 0.25rem;
 }
 
-@media (max-width: 768px){
-    .tunnel-detail-p{
-        font-size: 0.75rem;
-    }
-
-    #tunnel-domains-title{
-        font-size: 1.2rem;
-    }
-
-    #tunnel-domains-div{
-        margin-top: 2rem;
-        padding: 0.3rem;
-    }
-    .domain-text{
-        font-size: 0.6rem;
-    }
-    #tunnel-overlay-name{
-        font-size: 2.5rem;
-        text-align: center;
-    }
-    .tunnel-data-div{
-        flex-direction: column;
-        width: calc(100% - 2rem);
-        height: max-content;
-        gap: 0.5rem;
-        overflow-y: auto;
-    }
-    .tunnel-domains-section{
-        width: 100%;
-        height: 10rem;
-    }
-    .tunnel-details-section{
-        width: 100%;
-        height: 10rem;
-        text-align: center;
-    }
-    label[for="temp-tunnel-checkbox"]{
-        font-size: 0.65rem;
-    }
-    .tunnel-overlay-title{
-        font-size: 1.5rem;
-    }
-    #new-tunnel-overlay{
-        gap: 0.5rem;
-    }
-    #close-new-tunnel-overlay-button{
-        width: 1.5rem;
-        height: 1.5rem;
-        font-size: 0.75rem;
-    }
-    #new-tunnel-button{
-        font-size: 3rem;
-        width: 80%;
-        height: 70%;
-        gap: 1rem;
-    }
-    #add-tunnel-card{
-        padding: 0.5rem;
-        max-width: 7rem;
-        max-height: 7rem;
-        display: flex;
-        align-items: center;
-        justify-content: space-evenly;
+@media (max-width: 768px) {
+    .tunnel-data-div {
+        grid-template-columns: 1fr;
     }
 }

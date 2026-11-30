@@ -173,3 +173,66 @@ function ToggleAreaScroll(scroll=true){
         document.getElementById("main-area").classList.remove("stop-scroll");
     }
 }
+
+// Welcome quick-link tiles trigger their matching sidebar navigation button
+document.querySelectorAll(".welcome-tile[data-nav-target]").forEach(function (tile) {
+    tile.addEventListener("click", function () {
+        const target_id = tile.getAttribute("data-nav-target");
+        const target_button = document.getElementById(target_id);
+        if (target_button) {
+            target_button.click();
+        }
+    });
+});
+
+// Close any open modal overlay safely
+function CloseAnyOpenOverlay() {
+    const edit_server = document.getElementById("edit-server-overlay");
+    const new_server = document.getElementById("new-server-overlay");
+    const edit_tunnel = document.getElementById("edit-tunnel-overlay");
+    const new_tunnel = document.getElementById("new-tunnel-overlay");
+    const edit_ngrok = document.getElementById("edit-ngrok-overlay");
+    const new_ngrok = document.getElementById("new-ngrok-overlay");
+
+    if (typeof CloseServerOverlay === "function" && edit_server && edit_server.classList.contains("appear")) {
+        CloseServerOverlay();
+    }
+    if (typeof CloseNewServerOverlay === "function" && new_server && new_server.classList.contains("appear")) {
+        CloseNewServerOverlay();
+    }
+    if (typeof CloseTunnelOverlay === "function" && (
+        (edit_tunnel && edit_tunnel.classList.contains("appear")) ||
+        (new_tunnel && new_tunnel.classList.contains("appear"))
+    )) {
+        CloseTunnelOverlay();
+    }
+    if (typeof CloseNgrokOverlay === "function" && (
+        (edit_ngrok && edit_ngrok.classList.contains("appear")) ||
+        (new_ngrok && new_ngrok.classList.contains("appear"))
+    )) {
+        CloseNgrokOverlay();
+    }
+}
+
+const backdrop_shadow = document.getElementById("overlay-shadow");
+if (backdrop_shadow) {
+    backdrop_shadow.addEventListener("click", function () {
+        CloseAnyOpenOverlay();
+    });
+}
+
+document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") {
+        return;
+    }
+
+    if (backdrop_shadow && backdrop_shadow.classList.contains("appear")) {
+        CloseAnyOpenOverlay();
+        return;
+    }
+
+    if (side_bar && side_bar.classList.contains("appear")) {
+        side_bar.classList.remove("appear");
+        menu_btn.classList.remove("disappear");
+    }
+});

@@ -154,6 +154,7 @@ function CreateDiskArticlePartition(title, text, data=1, progress=false){
         data_partition_holder.appendChild(data_text);
     }
     else{
+        data_partition.classList.add("gauge-partition");
         const circular_progress = document.createElement("div");
         const progress_circle = document.createElement("div");
 
@@ -164,9 +165,9 @@ function CreateDiskArticlePartition(title, text, data=1, progress=false){
         circular_progress.appendChild(progress_circle);
         data_partition_holder.appendChild(circular_progress);
 
-        circular_progress.style.background = `conic-gradient(var(--accent-colour) ${
+        circular_progress.style.background = `conic-gradient(var(--accent-bright) ${
             data * 3.6
-        }deg, black 0deg)`;
+        }deg, #2d2d33 0deg)`;
     }
     
 
@@ -231,14 +232,14 @@ function ShowData(){
     cpu_load_p.innerText = `${details_data.cpu.load}%`;
 
     if (details_data.cpu.temp != "N/A"){
-        cpu_temp_prog.style.background = `conic-gradient(var(--accent-colour) ${
+        cpu_temp_prog.style.background = `conic-gradient(var(--accent-bright) ${
             details_data.cpu.temp * 3.6
-        }deg, black 0deg)`
+        }deg, #2d2d33 0deg)`
     }
  
-    cpu_load_prog.style.background = `conic-gradient(var(--accent-colour) ${
+    cpu_load_prog.style.background = `conic-gradient(var(--accent-bright) ${
             details_data.cpu.load * 3.6
-        }deg, black 0deg)`;
+        }deg, #2d2d33 0deg)`;
 
     // MEMORY
     const available_mem = BytesToGB(details_data.memory.available_memory);
@@ -248,9 +249,9 @@ function ShowData(){
     const cached_mem = BytesToGB(details_data.memory.buffers_cache_memory);
     const mem_usage = (used_mem / total_mem) * 100
     mem_usage_p.innerText = `${Math.round(mem_usage)}%`
-    mem_usage_prog.style.background = `conic-gradient(var(--accent-colour) ${
+    mem_usage_prog.style.background = `conic-gradient(var(--accent-bright) ${
             mem_usage * 3.6
-        }deg, black 0deg)`;
+        }deg, #2d2d33 0deg)`;
     total_mem_p.innerText = `Total: ${total_mem}GB`;
     if (details_data.memory.buffers_cache_memory != undefined){
         used_mem_p.innerText = `Used: ${used_mem}GB  Cached: ${cached_mem}GB`  
@@ -275,17 +276,17 @@ function ShowData(){
     current_capacity.innerText = `Current: ${(details_data.battery.current_capacity/1000).toFixed(1)}Wh`;
     charging_txt.innerText = `${details_data.battery.is_charging}`;
     battery_percent.innerText = `${details_data.battery.percent}%`;
-    battery_percent_prog.style.background = `conic-gradient(var(--accent-colour) ${
+    battery_percent_prog.style.background = `conic-gradient(var(--accent-bright) ${
             details_data.battery.percent * 3.6
-        }deg, black 0deg)`;
+        }deg, #2d2d33 0deg)`;
     
     // Dont use the designed capacity from sys info, hard code it... 35Wh
 
     const health = Math.round(details_data.battery.max_capacity / 35000 * 100);
     battery_health.innerText = `${health}%`;
-    battery_health_prog.style.background = `conic-gradient(var(--accent-colour) ${
+    battery_health_prog.style.background = `conic-gradient(var(--accent-bright) ${
             health * 3.6
-        }deg, black 0deg)`;
+        }deg, #2d2d33 0deg)`;
 
     // Gpu
     gpu_model.innerText = `${details_data.graphics.model}`;
@@ -293,9 +294,9 @@ function ShowData(){
     gpu_mem_speed.innerText = `Memory: ${details_data.graphics.memory}MHz`;
     gpu_power.innerText = `${details_data.graphics.power_draw}W`
     gpu_temp.innerText = `${details_data.graphics.temperature}°`
-    gpu_temp_prog.style.background = `conic-gradient(var(--accent-colour) ${
+    gpu_temp_prog.style.background = `conic-gradient(var(--accent-bright) ${
             details_data.graphics.temperature * 3.6
-        }deg, black 0deg)`;
+        }deg, #2d2d33 0deg)`;
 
     if (details_data.graphics.clock == undefined){
         gpu_clock_speed.innerText = `No data!`;

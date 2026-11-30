@@ -1,218 +1,250 @@
-.details-button{
-    width: 7rem;
-    height: 3rem;
-    color: white;
-    text-shadow: 0px 0px 10px white;
-    background-color: var(--main-colour);
-    border: solid;
-    border-radius: 1rem;
-    border-color: var(--accent-colour);
-    box-shadow: 0px 0px 5px 2px var(--main-colour),
-                inset 0px 0px 5px 1px var(--accent-colour);
-    border-width: 2px;
-    outline: none;
-    transition: 0.3s;
-}
-
-.details-button:hover{
-    box-shadow: 0px 0px 10px 2px var(--accent-colour),
-                inset 0px 0px 10px 2px var(--accent-colour);
-}
-
-#details-section{
+/* =========================================
+   System Details / Hardware Telemetry
+   ========================================= */
+#details-section {
     justify-content: flex-start;
-    align-items: center;
-    overflow-y: auto;
-    height: 100dvh;
-    padding-bottom: 2rem;
-    overflow-x: hidden;
+    align-items: stretch;
 }
 
 #top-data-bar {
-    width: 80%;
-    margin: 1.5rem auto;
-    padding: 1rem;
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto 1.35rem;
+    padding: 1rem 1.35rem;
     display: flex;
     align-items: center;
-    justify-content: space-evenly;
-    background-color: var(--main-colour);
-    border-radius: 2rem;
-    box-shadow: 0px 0px 8px 1px var(--accent-colour);
-    border: solid;
-    border-color: var(--accent-colour);
+    justify-content: space-between;
+    gap: 1.5rem;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark);
+    border-left: 3px solid var(--accent-colour);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.top-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    flex: 1;
+}
+
+.top-stat-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-on-dark-muted);
+}
+
+.top-stat-divider {
+    width: 1px;
+    height: 2.25rem;
+    background-color: var(--border-dark-strong);
+    flex-shrink: 0;
 }
 
 .bar-text {
-    font-size: 1.25rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #ffffff;
 }
 
-#data-div{
-    margin: 0.5rem auto;
+#data-div {
     width: 100%;
+    max-width: 82rem;
+    margin: 0 auto;
     display: grid;
-    justify-content: center;
-    grid-template-columns: repeat(auto-fit, 20rem);
-    gap: 2rem;
-    box-sizing: border-box;
+    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    gap: 1.15rem;
 }
 
-.data-article{
-    width: 20rem;
-    height: 20rem;
-    border-radius: 1.5rem;
-    box-shadow: 0px 0px 8px 1px var(--accent-colour);
-    background-color: var(--main-colour);
+.data-article {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-lg);
+    padding: 1.15rem;
     display: flex;
     flex-direction: column;
-    padding: 0.75rem;
-    box-sizing: border-box;
-    border: solid;
-    border-color: var(--accent-colour);
+    gap: 0.85rem;
+    color: var(--text-on-dark);
+    box-shadow: var(--shadow-card);
+    min-height: 19.5rem;
 }
 
 .data-title {
-    text-align: center;
-    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #ffffff;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--border-dark);
+}
+
+.data-title::before {
+    content: "";
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 2px;
+    background-color: var(--accent-colour);
+    flex-shrink: 0;
 }
 
 .data-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
-    gap: 1rem;
-    flex-grow: 1;
-    flex-wrap: wrap;
-    overflow-wrap: break-word;
-    word-break: break-all;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    flex: 1;
 }
 
 .data-partition {
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     justify-content: flex-start;
-    text-align: center;
-    border: 2px solid var(--accent-colour);
-    border-radius: 0.5rem;
-    box-shadow: 0px 0px 5px 1px var(--accent-colour);
-    overflow-wrap: break-word;
-    word-break: break-all;
+    gap: 0.45rem;
+    min-width: 0;
 }
 
-.partition-title{
-    margin-top: 0.5rem;
-    font-weight: bold;
+.partition-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-on-dark-muted);
 }
 
-.data-partition-holder{
+.data-partition-holder {
     width: 100%;
-    height: 100%;
+    flex: 1;
     display: flex;
-    justify-content: flex-start;
-    align-items: center;
     flex-direction: column;
-    flex-wrap: wrap;
-    overflow-wrap: break-word;
-    word-break: break-all;
-}
-
-.circular-progress{
-    margin-top: auto;
-    margin-bottom: auto;
-    width: 4.5rem;
-    height: 4.5rem;
-    background-color: var(--accent-colour);
-    border-radius: 100%;
-    display: flex;
-    align-items: center;
     justify-content: center;
-    box-shadow: 0px 0px 5px 1px var(--accent-colour);
-    background: conic-gradient(var(--accent-colour) 300deg, var(--main-colour) 0deg);
+    align-items: flex-start;
+    gap: 0.25rem;
+    min-width: 0;
 }
 
-.progress-inner-circle{
-    width: 75%;
-    height: 75%;
+.data-text {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: #f4f4f5;
+    overflow-wrap: break-word;
+    word-break: normal;
+    max-width: 100%;
+}
+
+.smaller-text p {
+    font-size: 0.76rem;
+    line-height: 1.4;
+}
+
+/* Circular Telemetry Gauges */
+.circular-progress {
+    margin: auto;
+    width: 4.75rem;
+    height: 4.75rem;
     border-radius: 50%;
-    background-color: var(--main-colour);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: conic-gradient(var(--accent-colour) 0deg, #101012 0deg);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.progress-inner-circle {
+    width: 76%;
+    height: 76%;
+    border-radius: 50%;
+    background-color: var(--bg-surface-raised);
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-.data-text{
-    font-size: 1rem;
+.progress-inner-circle p {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #ffffff;
+    text-align: center;
 }
 
-#mem-usage-progress{
-    width: 10rem;
-    height: 10rem;
+/* Memory Card Specifics */
+.mem-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.65rem 0.8rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
 }
 
-#mem-usage-progress p{
-    font-size: 2.5rem;
+.mem-meta p {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.84rem;
+    color: #e4e4e7;
 }
 
-#mem-data-div{
-    width: 100%;
-    height: 100%;
+#mem-data-div {
+    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 0.5rem 0;
 }
 
-#gpu-speed-holder p{
-    font-size: 0.8rem;
+#mem-usage-progress {
+    width: 8.75rem;
+    height: 8.75rem;
 }
 
-.smaller-text p{
-    font-size: 0.75rem;
+#mem-usage-progress .progress-inner-circle {
+    background-color: var(--bg-surface);
 }
 
-@media (max-width: 768px){
-    #top-data-bar{
-        width: 80%;
+#mem-usage-progress p {
+    font-size: 1.75rem;
+    font-weight: 700;
+}
+
+/* Disk dynamically created mount paths can be long */
+.disk-article .data-text {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+    #top-data-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.85rem;
     }
-    .bar-text{
-        font-size: 1rem;
+
+    .top-stat-divider {
+        width: 100%;
+        height: 1px;
     }
-    .data-article{
-        width: 17rem;
-        height: 17rem;
-        border-radius: 1rem;
-        max-width: 17rem;
-        max-height: 17rem;
+
+    #data-div {
+        grid-template-columns: 1fr;
     }
-    #data-div{
-        grid-template-columns: repeat(auto-fit, 17rem);
-    }
-    .data-title{
-        margin-top: 2px;
-    }
-    .data-text{
-        font-size: 1rem;
-    }
-    .progress-inner-circle p{
-        font-size: 1rem;
-    }
-    .circular-progress{
-        width: 3.5rem;
-        height: 3.5rem;
-    }
-    #mem-usage-progress{
-        width: 8rem;
-        height: 8rem;
-    }
-    #mem-usage-progress p{
-        font-size: 2rem;
-    }
-    .mobile-text-size p{
-        font-size: 0.7rem;
-    }
-    .mobile-tiny-text-size p{
-        font-size: 0.5rem;
-    }
-    .progress-bar{
-        width: 20rem;
+
+    .data-article {
+        min-height: auto;
     }
 }

@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ubuntu Matrix</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style/style.css">
     <link rel="stylesheet" href="style/details.css">
     <link rel="stylesheet" href="style/pm2.css">
@@ -13,100 +16,288 @@
     <link rel="stylesheet" href="style/helper.css">
 </head>
 <body>
-    <div id="main-area">
-        <button id="menu-btn">☰</button>
+    <aside id="side-bar" aria-label="Dashboard navigation">
+        <div class="sidebar-header">
+            <button id="title-button" type="button" aria-label="Go to Ubuntu Matrix Home">
+                <span class="brand-mark" aria-hidden="true"></span>
+                <span id="side-bar-title">Ubuntu<span id="title-matrix-span">Matrix</span></span>
+            </button>
+            <button class="side-button" id="close-side-btn" type="button" aria-label="Close navigation menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+                <span>Close</span>
+            </button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Sections">
+            <span class="sidebar-group-label">Services</span>
+            <button class="side-button" id="pm2-server-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="3" width="20" height="7" rx="1.5"></rect>
+                    <rect x="2" y="14" width="20" height="7" rx="1.5"></rect>
+                    <line x1="6" y1="6.5" x2="6.01" y2="6.5"></line>
+                    <line x1="6" y1="17.5" x2="6.01" y2="17.5"></line>
+                </svg>
+                <span>PM2 Servers</span>
+            </button>
+            <button class="side-button" id="cloudflare-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Cloudflare Tunnels</span>
+            </button>
+            <button class="side-button" id="ngrok-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                <span>Ngrok Temp Tunnels</span>
+            </button>
+
+            <span class="sidebar-group-label">System</span>
+            <button class="side-button" id="storage-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="22" y1="12" x2="2" y2="12"></line>
+                    <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+                    <line x1="6" y1="16" x2="6.01" y2="16"></line>
+                    <line x1="10" y1="16" x2="10.01" y2="16"></line>
+                </svg>
+                <span>Storage</span>
+            </button>
+            <button class="side-button" id="details-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                </svg>
+                <span>Details</span>
+            </button>
+
+            <span class="sidebar-group-label">Assistant</span>
+            <button class="side-button" id="helper-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 17 10 11 4 5"></polyline>
+                    <line x1="12" y1="19" x2="20" y2="19"></line>
+                </svg>
+                <span>Matrix Helper</span>
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <span class="sidebar-host-dot" aria-hidden="true"></span>
+            <span class="sidebar-host-label">Ubuntu Server Control</span>
+        </div>
+    </aside>
+
+    <main id="main-area">
+        <button id="menu-btn" type="button" aria-label="Open navigation menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+        </button>
 
         <section id="welcome-section" class="main-section" style="display:flex">
-            <h1 id="welcome-title">Welcome to the <br><span id="title-ubuntu-span">Ubuntu</span> <span id="title-matrix-span">Matrix</span> <span id="title-ubuntu-span">Portal</span></h1>
+            <div class="welcome-container">
+                <div class="welcome-header">
+                    <span class="welcome-kicker">Server Control Plane</span>
+                    <h1 id="welcome-title">
+                        <span class="title-ubuntu-span">Ubuntu</span>
+                        <span class="title-matrix-span">Matrix</span>
+                        <span class="title-ubuntu-span">Portal</span>
+                    </h1>
+                    <p class="welcome-lead">Manage PM2 processes, Cloudflare and ngrok tunnels, archive uploads, hardware telemetry, and shell assistance from one console.</p>
+                </div>
+
+                <div class="welcome-grid" role="navigation" aria-label="Quick links">
+                    <button type="button" class="welcome-tile" data-nav-target="pm2-server-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="2" y="3" width="20" height="7" rx="1.5"></rect>
+                                <rect x="2" y="14" width="20" height="7" rx="1.5"></rect>
+                                <line x1="6" y1="6.5" x2="6.01" y2="6.5"></line>
+                                <line x1="6" y1="17.5" x2="6.01" y2="17.5"></line>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">PM2 Servers</span>
+                        <span class="welcome-tile-desc">Start, stop, restart, and configure local Node processes.</span>
+                    </button>
+
+                    <button type="button" class="welcome-tile" data-nav-target="cloudflare-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">Cloudflare Tunnels</span>
+                        <span class="welcome-tile-desc">Inspect active ingress routes and create permanent tunnels.</span>
+                    </button>
+
+                    <button type="button" class="welcome-tile" data-nav-target="ngrok-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">Ngrok Temp Tunnels</span>
+                        <span class="welcome-tile-desc">Expose local ports on demand with temporary HTTPS URLs.</span>
+                    </button>
+
+                    <button type="button" class="welcome-tile" data-nav-target="storage-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="22" y1="12" x2="2" y2="12"></line>
+                                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+                                <line x1="6" y1="16" x2="6.01" y2="16"></line>
+                                <line x1="10" y1="16" x2="10.01" y2="16"></line>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">Storage</span>
+                        <span class="welcome-tile-desc">Upload and extract .zip archives directly onto the server.</span>
+                    </button>
+
+                    <button type="button" class="welcome-tile" data-nav-target="details-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">System Details</span>
+                        <span class="welcome-tile-desc">Monitor live CPU, memory, network, battery, GPU, and disks.</span>
+                    </button>
+
+                    <button type="button" class="welcome-tile welcome-tile-accent" data-nav-target="helper-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="4 17 10 11 4 5"></polyline>
+                                <line x1="12" y1="19" x2="20" y2="19"></line>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">Matrix Helper</span>
+                        <span class="welcome-tile-desc">Query cloud or local Ollama models with server context.</span>
+                    </button>
+                </div>
+            </div>
         </section>
 
         <section id="pm2-section" class="main-section" style="display: none;">
-            <h1 class="main-titles">PM2 Servers</h1>
+            <header class="section-header">
+                <div class="section-header-text">
+                    <h1 class="main-titles">PM2 Servers</h1>
+                    <p class="section-subtitle">Managed Node.js processes and port bindings</p>
+                </div>
+                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+            </header>
+
             <div class="cards" id="pm2-cards">
-                <!-- <article class="server-card">
-                    <h3 class="pm2-card-name">Name</h3>
-                    <p class="pm2-card-port">Port: </p>
-                    <div class="status">
-                        <p>Status:</p>
-                        <div class="status-circle"></div>
-                    </div>
-                    <button class="edit-server-button">Manage</button>
-                </article> -->
-                <article class="server-card" id="add-server-card">
+                <article class="server-card add-resource-card" id="add-server-card">
                     <h3 class="pm2-card-name">New Server</h3>
-                    <button class="new-server" id="new-server-button">+</button>
+                    <button class="new-server" id="new-server-button" type="button" aria-label="Create new PM2 server">+</button>
                 </article>
             </div>
         </section>
 
         <section id="cloudflare-section" class="main-section" style="display: none;">
-            <h1 class="main-titles">Cloudflare Tunnels</h1>
+            <header class="section-header">
+                <div class="section-header-text">
+                    <h1 class="main-titles">Cloudflare Tunnels</h1>
+                    <p class="section-subtitle">Permanent public ingress routes and tunnel health</p>
+                </div>
+                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+            </header>
 
             <div class="cards" id="cloudflare-cards">
-                <!-- <article class="server-card cloudflare-card">
-                    <h3 class="pm2-card-name">Name</h3>
-                    <div class="status">
-                        <p>Status:</p>
-                        <div class="status-circle"></div>
-                    </div>
-                    <button class="edit-tunnel-button">Manage</button>
-                </article> -->
-                <article class="server-card cloudflare-card" id="add-tunnel-card">
+                <article class="server-card cloudflare-card add-resource-card" id="add-tunnel-card">
                     <h3 class="pm2-card-name">New Tunnel</h3>
-                    <button class="new-server" id="new-tunnel-button">+</button>
+                    <button class="new-server" id="new-tunnel-button" type="button" aria-label="Create new Cloudflare tunnel">+</button>
                 </article>
             </div>
         </section>
 
         <section id="ngrok-section" class="main-section" style="display: none;">
-            <h1 class="main-titles">Temporary Tunnels</h1>
+            <header class="section-header">
+                <div class="section-header-text">
+                    <h1 class="main-titles">Temporary Tunnels</h1>
+                    <p class="section-subtitle">On-demand ngrok HTTP endpoints</p>
+                </div>
+                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+            </header>
 
             <div class="cards" id="ngrok-cards">
-                <!-- <article class="server-card ngrok-card">
-                    <h3 class="pm2-card-name">Name</h3>
-                    <p>Port:</p>
-                    <button class="edit-tunnel-button">Manage</button>
-                </article> -->
-                <article class="server-card ngrok-card" id="add-ngrok-card">
+                <article class="server-card ngrok-card add-resource-card" id="add-ngrok-card">
                     <h3 class="pm2-card-name">New Tunnel</h3>
-                    <button class="new-server" id="new-ngrok-button">+</button>
+                    <button class="new-server" id="new-ngrok-button" type="button" aria-label="Create new temporary tunnel">+</button>
                 </article>
             </div>
         </section>
 
         <section id="storage-section" class="main-section" style="display: none;">
-            <h1 class="main-titles">Storage</h1>
-            
-            <div id="upload-files-div">
-
-                <p class="p-style">Upload (.zip) Files</p>
-                <input type="text" id="destination-path" placeholder="~/" class="text-input"/>
-
-                <p class="p-style" id="file-chosen-txt">Choose a file...</p>
-
-                <div id="upload-files-btn-div">
-                    <div class="file-upload-button">
-                        <input class="file-btn hidden-file-input" type="file" id="file-input">
-                        <label for="file-input" class="file-btn-txt">Browse Files</label>
-                    </div>
-                    
-                    <button class="file-btn" id="send-server-btn">Send to Server</button>
+            <header class="section-header">
+                <div class="section-header-text">
+                    <h1 class="main-titles">Storage</h1>
+                    <p class="section-subtitle">Upload and extract .zip archives to a server directory</p>
                 </div>
-                
-                <progress class="progress-bar" id="upload-progress" value="0" max="100" style="display: flex;"></progress>
-                
-                <p class="p-style" id="status-message"></p>
+            </header>
 
+            <div id="upload-files-div">
+                <div class="storage-card">
+                    <div class="storage-field">
+                        <label for="destination-path" class="storage-label">Destination Directory</label>
+                        <input type="text" id="destination-path" placeholder="~/" class="text-input" autocomplete="off">
+                    </div>
+
+                    <div class="storage-dropzone">
+                        <span class="storage-dropzone-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline>
+                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                        </span>
+                        <p class="p-style storage-heading">Upload (.zip) Archive</p>
+                        <p class="p-style" id="file-chosen-txt">Choose a file...</p>
+                    </div>
+
+                    <div id="upload-files-btn-div">
+                        <div class="file-upload-button">
+                            <input class="file-btn hidden-file-input" type="file" id="file-input" accept=".zip">
+                            <label for="file-input" class="file-btn-txt">Browse Files</label>
+                        </div>
+
+                        <button class="file-btn primary-action-btn" id="send-server-btn" type="button">Send to Server</button>
+                    </div>
+
+                    <div class="storage-progress-wrap">
+                        <progress class="progress-bar" id="upload-progress" value="0" max="100" style="display: flex;"></progress>
+                        <p class="p-style" id="status-message" role="status" aria-live="polite"></p>
+                    </div>
+                </div>
             </div>
-
         </section>
 
         <section id="details-section" class="main-section" style="display: none;">
-            <h1 class="main-titles">Details</h1>
+            <header class="section-header">
+                <div class="section-header-text">
+                    <h1 class="main-titles">System Details</h1>
+                    <p class="section-subtitle">Real-time hardware and operating system telemetry</p>
+                </div>
+                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+            </header>
+
             <div id="top-data-bar">
-                <p id="uptime-txt" class="bar-text">Uptime</p>
-                <p id="processes-txt" class="bar-text">processes</p>
+                <div class="top-stat">
+                    <span class="top-stat-label">System Uptime</span>
+                    <p id="uptime-txt" class="bar-text">Uptime: loading</p>
+                </div>
+                <div class="top-stat-divider" aria-hidden="true"></div>
+                <div class="top-stat">
+                    <span class="top-stat-label">Active Processes</span>
+                    <p id="processes-txt" class="bar-text">Processes: loading</p>
+                </div>
             </div>
+
             <div id="data-div">
                 <article class="data-article" id="cpu-article">
                     <h3 class="data-title">CPU</h3>
@@ -115,15 +306,15 @@
                         <div id="cpu-name-div" class="data-partition">
                             <p class="partition-title">Model</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="cpu-model" class="data-text">model: loading</p>
+                                <p id="cpu-model" class="data-text">Loading...</p>
                             </div>
                         </div>
 
                         <div id="cpu-cores-div" class="data-partition">
                             <p class="partition-title">Topology</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="cpu-cores" class="data-text">cores: loading</p>
-                                <p id="cpu-threads" class="data-text">threads: loading</p>
+                                <p id="cpu-cores" class="data-text">Cores: --</p>
+                                <p id="cpu-threads" class="data-text">Threads: --</p>
                             </div>
                         </div>
 
@@ -140,17 +331,19 @@
                             <p class="partition-title">Temp</p>
                             <div id="cpu-temp-progress" class="circular-progress">
                                 <div id="cpu-temp-inner-circle" class="progress-inner-circle">
-                                    <p id="cpu-temp">0%</p>
+                                    <p id="cpu-temp">0°</p>
                                 </div>
                             </div>
                         </div>
                     </div>
-
                 </article>
+
                 <article class="data-article" id="mem-article">
-                    <h3 class="data-title">MEMORY</h3>
-                    <p id="total-memory">Total: loading</p>
-                    <p id="used-memory">Used: loading</p>
+                    <h3 class="data-title">Memory</h3>
+                    <div class="mem-meta">
+                        <p id="total-memory">Total: --</p>
+                        <p id="used-memory">Used: --</p>
+                    </div>
                     <div id="mem-data-div">
                         <div id="mem-usage-progress" class="circular-progress">
                             <div id="mem-usage-inner-circle" class="progress-inner-circle">
@@ -158,58 +351,58 @@
                             </div>
                         </div>
                     </div>
-                    
-
                 </article>
+
                 <article class="data-article" id="net-article">
-                    <h3 class="data-title">NETWORK</h3>
+                    <h3 class="data-title">Network</h3>
                     <div class="data-grid">
                         <div class="data-partition">
-                            <p class="partition-title">Info</p>
+                            <p class="partition-title">Interface</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="network-ip4" class=data-text>Ip4: loading</p>
-                                <p id="network-type" class="data-text">Type: loading</p>
+                                <p id="network-ip4" class="data-text">Ip4: --</p>
+                                <p id="network-type" class="data-text">Type: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Connection</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="network-ssid" class=data-text>SSID: loading</p>
-                                <p id="network-quality" class="data-text">Quality: loading</p>
-                                <p id="network-signal" class="data-text">Signal: loading</p>
+                                <p id="network-ssid" class="data-text">SSID: --</p>
+                                <p id="network-quality" class="data-text">Quality: --</p>
+                                <p id="network-signal" class="data-text">Signal: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">Usage</p>
+                            <p class="partition-title">Live Traffic</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="network-download" class=data-text>Down: loading</p>
-                                <p id="network-upload" class="data-text">Up: loading</p>
+                                <p id="network-download" class="data-text">Down: --</p>
+                                <p id="network-upload" class="data-text">Up: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">Total Usage</p>
+                            <p class="partition-title">Total Transfer</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="network-total-download" class=data-text>Down: loading</p>
-                                <p id="network-total-upload" class="data-text">Up: loading</p>
+                                <p id="network-total-download" class="data-text">Down: --</p>
+                                <p id="network-total-upload" class="data-text">Up: --</p>
                             </div>
                         </div>
                     </div>
                 </article>
+
                 <article class="data-article" id="power-article">
-                    <h3 class="data-title">POWER</h3>
+                    <h3 class="data-title">Power</h3>
                     <div class="data-grid">
                         <div class="data-partition">
                             <p class="partition-title">Capacity</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="max-capacity">Max: loading</p>
-                                <p class="data-text" id="current-capacity">Current: loading</p>
+                                <p class="data-text" id="max-capacity">Max: --</p>
+                                <p class="data-text" id="current-capacity">Current: --</p>
                             </div>
                         </div>
 
                         <div class="data-partition">
                             <p class="partition-title">Charging</p>
                             <div class="data-partition-holder">
-                                <p class="data-text" id="charging-txt">Charging: loading</p>
+                                <p class="data-text" id="charging-txt">--</p>
                             </div>
                         </div>
 
@@ -230,96 +423,95 @@
                                 </div>
                             </div>
                         </div>
-
                     </div>
                 </article>
+
                 <article class="data-article" id="gpu-article">
                     <h3 class="data-title">GPU</h3>
                     <div class="data-grid">
                         <div class="data-partition">
                             <p class="partition-title">Model</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="gpu-model">Model: loading</p>
+                                <p class="data-text" id="gpu-model">Loading...</p>
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">Speed</p>
+                            <p class="partition-title">Clocks</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="clock-speed">Clock: loading</p>
-                                <p class="data-text" id="memory-speed">Memory: loading</p>
+                                <p class="data-text" id="clock-speed">Clock: --</p>
+                                <p class="data-text" id="memory-speed">Memory: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Power</p>
                             <div class="data-partition-holder">
-                                <p class="data-text" id="gpu-power">Power: loading</p>
+                                <p class="data-text" id="gpu-power">--</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Temp</p>
                             <div id="gpu-temp-progress" class="circular-progress">
                                 <div id="gpu-temp-inner-circle" class="progress-inner-circle">
-                                    <p id="gpu-temp">0%</p>
+                                    <p id="gpu-temp">0°</p>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    
-
                 </article>
+
                 <article class="data-article" id="system-article">
-                    <h3 class="data-title">SYSTEM</h3>
+                    <h3 class="data-title">System</h3>
                     <div class="data-grid">
                         <div class="data-partition">
                             <p class="partition-title">BIOS</p>
                             <div class="data-partition-holder mobile-text-size smaller-text">
-                                <p class="data-text" id="bios-release-date">Release: loading</p>
-                                <p class="data-text" id="bios-version">Version: loading</p>
+                                <p class="data-text" id="bios-release-date">Release: --</p>
+                                <p class="data-text" id="bios-version">Version: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Motherboard</p>
                             <div class="data-partition-holder mobile-tiny-text-size smaller-text">
-                                <p class="data-text" id="motherboard-manufacturer">Manufacturer: loading</p>
-                                <p class="data-text" id="motherboard-model">Model: loading</p>
+                                <p class="data-text" id="motherboard-manufacturer">Manufacturer: --</p>
+                                <p class="data-text" id="motherboard-model">Model: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">OS</p>
                             <div class="data-partition-holder mobile-text-size smaller-text">
-                                <p class="data-text" id="os-build">Build: loading</p>
-                                <p class="data-text" id="os-distro">Distro: loading</p>
+                                <p class="data-text" id="os-build">Build: --</p>
+                                <p class="data-text" id="os-distro">Distro: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">OS</p>
+                            <p class="partition-title">Kernel</p>
                             <div class="data-partition-holder mobile-text-size smaller-text">
-                                <p class="data-text" id="os-kernel">Kernel: loading</p>
-                                <p class="data-text" id="os-platform">Platform: loading</p>
+                                <p class="data-text" id="os-kernel">Kernel: --</p>
+                                <p class="data-text" id="os-platform">Platform: --</p>
                             </div>
                         </div>
                     </div>
                 </article>
 
                 <article class="data-article" id="disk-article" style="display:none;">
-                    <h3 class="data-title">DISK</h3>
+                    <h3 class="data-title">Disk</h3>
                     <div class="data-grid">
                         <div class="data-partition">
                             <p class="partition-title">Name</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="disk-name">Name: loading</p>
+                                <p class="data-text" id="disk-name">Name: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Type</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="disk-type">Type: loading</p>
+                                <p class="data-text" id="disk-type">Type: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Size</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="disk-name">Size: loading</p>
+                                <p class="data-text" id="disk-size">Size: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
@@ -334,118 +526,104 @@
                         </div>
                     </div>
                 </article>
-
             </div>
-
         </section>
 
         <section id="helper-section" class="main-section" style="display:none">
-            <div class="ai-orbs-container" aria-hidden="true">
-                <div class="ai-orb orb-1"></div>
-                <div class="ai-orb orb-2"></div>
-                <div class="ai-orb orb-3"></div>
-                <div class="ai-orb orb-4"></div>
-                <div class="ai-grid-overlay"></div>
-            </div>
-
             <div class="helper-header">
-                <span class="ai-badge">✦ AI ASSISTANT</span>
                 <h1 class="main-titles helper">Matrix Helper</h1>
-                <p class="helper-subtitle">Ask anything about your Ubuntu Matrix servers, tunnels, or system status</p>
+                <p class="helper-subtitle">Ask about your Ubuntu server, PM2 services, tunnels, or run diagnostics.</p>
             </div>
 
             <div id="helper-holder-div">
-                <div id="helper-chat-area">
-                
-                </div>
+                <div id="helper-chat-area" aria-live="polite"></div>
+
                 <div class="input-holder">
                     <div class="input-glow-wrapper">
-                        <span class="input-sparkle" aria-hidden="true">✦</span>
-                        <textarea id="prompt-input" rows="1" placeholder="Ask away..."></textarea>
+                        <span class="input-sparkle" aria-hidden="true">&gt;_</span>
+                        <textarea id="prompt-input" rows="1" placeholder="Ask Matrix Helper..." aria-label="Prompt"></textarea>
 
-                        <div class="model-selector" id="model-selector" data-selected-model="gemini-3.5-flash-lite">
-                            <button type="button" id="model-selector-btn" class="model-selector-btn" aria-haspopup="listbox" aria-expanded="false">
-                                <span class="model-dot"></span>
-                                <span id="selected-model-label">gemini-3.5-flash-lite</span>
-                                <svg class="model-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="6 9 12 15 18 9"></polyline>
+                        <div class="composer-actions">
+                            <div class="model-selector" id="model-selector" data-selected-model="gemini-3.5-flash-lite">
+                                <button type="button" id="model-selector-btn" class="model-selector-btn" aria-haspopup="listbox" aria-expanded="false">
+                                    <span class="model-dot" aria-hidden="true"></span>
+                                    <span id="selected-model-label">gemini-3.5-flash-lite</span>
+                                    <svg class="model-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                    </svg>
+                                </button>
+
+                                <div class="model-dropdown-menu" id="model-dropdown-menu" role="listbox" aria-label="Select AI Model">
+                                    <div class="model-dropdown-header">Select Model</div>
+                                    <button type="button" class="model-option active" role="option" aria-selected="true" data-model="gemini-3.5-flash-lite" data-label="gemini-3.5-flash-lite">
+                                        <span class="model-option-info">
+                                            <span class="model-option-name">gemini-3.5-flash-lite</span>
+                                            <span class="model-option-tag">Cloud • Fast</span>
+                                        </span>
+                                        <span class="model-option-check">✓</span>
+                                    </button>
+                                    <button type="button" class="model-option" role="option" aria-selected="false" data-model="qwen3:8b" data-label="qwen3:8b">
+                                        <span class="model-option-info">
+                                            <span class="model-option-name">qwen3:8b</span>
+                                            <span class="model-option-tag">Local • Reasoning</span>
+                                        </span>
+                                        <span class="model-option-check">✓</span>
+                                    </button>
+                                    <button type="button" class="model-option" role="option" aria-selected="false" data-model="qwen2.5-coder:7b" data-label="qwen2.5-coder:7b">
+                                        <span class="model-option-info">
+                                            <span class="model-option-name">qwen2.5-coder:7b</span>
+                                            <span class="model-option-tag">Local • Coding</span>
+                                        </span>
+                                        <span class="model-option-check">✓</span>
+                                    </button>
+                                    <button type="button" class="model-option" role="option" aria-selected="false" data-model="llama3.2:3b" data-label="llama3.2:3b">
+                                        <span class="model-option-info">
+                                            <span class="model-option-name">llama3.2:3b</span>
+                                            <span class="model-option-tag">Local • Ollama</span>
+                                        </span>
+                                        <span class="model-option-check">✓</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button id="clear-chat-btn" type="button" title="Clear chat history" aria-label="Clear chat history">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                                    <path d="M10 11v6"></path>
+                                    <path d="M14 11v6"></path>
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
                                 </svg>
+                                <span>Clear</span>
                             </button>
 
-                            <div class="model-dropdown-menu" id="model-dropdown-menu" role="listbox" aria-label="Select AI Model">
-                                <div class="model-dropdown-header">Select Model</div>
-                                <button type="button" class="model-option active" role="option" aria-selected="true" data-model="gemini-3.5-flash-lite" data-label="gemini-3.5-flash-lite">
-                                    <span class="model-option-info">
-                                        <span class="model-option-name">gemini-3.5-flash-lite</span>
-                                        <span class="model-option-tag">Cloud • Fast</span>
-                                    </span>
-                                    <span class="model-option-check">✓</span>
-                                </button>
-                                <button type="button" class="model-option" role="option" aria-selected="false" data-model="qwen3:8b" data-label="qwen3:8b">
-                                    <span class="model-option-info">
-                                        <span class="model-option-name">qwen3:8b</span>
-                                        <span class="model-option-tag">Local • Reasoning</span>
-                                    </span>
-                                    <span class="model-option-check">✓</span>
-                                </button>
-                                <button type="button" class="model-option" role="option" aria-selected="false" data-model="qwen2.5-coder:7b" data-label="qwen2.5-coder:7b">
-                                    <span class="model-option-info">
-                                        <span class="model-option-name">qwen2.5-coder:7b</span>
-                                        <span class="model-option-tag">Local • Coding</span>
-                                    </span>
-                                    <span class="model-option-check">✓</span>
-                                </button>
-                                <button type="button" class="model-option" role="option" aria-selected="false" data-model="llama3.2:3b" data-label="llama3.2:3b">
-                                    <span class="model-option-info">
-                                        <span class="model-option-name">llama3.2:3b</span>
-                                        <span class="model-option-tag">Local • Ollama</span>
-                                    </span>
-                                    <span class="model-option-check">✓</span>
-                                </button>
-                            </div>
+                            <button id="send-prompt-btn" type="button" aria-label="Send prompt">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                                </svg>
+                            </button>
                         </div>
-                        <button id="clear-chat-btn" type="button" title="Clear chat history" aria-label="Clear chat history">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="3 6 5 6 21 6"></polyline>
-                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-                                <path d="M10 11v6"></path>
-                                <path d="M14 11v6"></path>
-                                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
-                            </svg>
-                            <span>Clear</span>
-                        </button>
-                        <button id="send-prompt-btn" type="button" aria-label="Send prompt">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="22" y1="2" x2="11" y2="13"></line>
-                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                            </svg>
-                        </button>
                     </div>
                 </div>
             </div>
-
         </section>
-    </div>
-
-    <div id="side-bar">
-        <button id="title-button">
-            <h1 id="side-bar-title">Ubuntu<br><span id="title-matrix-span">Matrix</span></h1>
-        </button>
-        <button class="side-button" id="pm2-server-btn">PM2 Servers</button>
-        <button class="side-button" id="cloudflare-btn">Cloudflare Tunnels</button>
-        <button class="side-button" id="ngrok-btn">Ngrok Temp Tunnels</button>
-        <button class="side-button" id="storage-btn">Storage</button>
-        <button class="side-button" id="details-btn">Details</button>
-        <button class="side-button" id="helper-btn">Helper</button>
-        <button class="side-button" id="close-side-btn">Close</button>
-    </div>
+    </main>
 
     <div id="overlay-shadow"></div>
-    <div id="edit-server-overlay" class="server-overlay">
 
+    <div id="edit-server-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-labelledby="server-overlay-name">
         <div class="server-top-bar-div">
-            <button id="delete-edit-server-overlay-button" class="server-overlay-button top-bar"></button>
-            <button id="close-edit-server-overlay-button" class="server-overlay-button top-bar">X</button>
+            <button id="delete-edit-server-overlay-button" class="server-overlay-button top-bar icon-danger-btn" type="button" aria-label="Delete server" title="Delete server">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path>
+                    <path d="M14 11v6"></path>
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+            </button>
+            <button id="close-edit-server-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
 
         <div class="server-name-div">
@@ -455,110 +633,111 @@
         <div class="server-info-div">
             <div class="website-server-info-div">
                 <div class="label-value-container">
-                    <p class="pm2-card-port label-text">Port:</p>
+                    <p class="pm2-card-port label-text">Port</p>
                     <p class="pm2-card-port value-text" id="server-overlay-port">2000</p>
                 </div>
-                
-                <p id="server-overlay-status" class="value-text">Status</p>
+                <div class="label-value-container">
+                    <p class="label-text">Status</p>
+                    <p id="server-overlay-status" class="value-text">Status</p>
+                </div>
             </div>
             <div class="website-server-usage-div">
                 <div class="label-value-container">
-                    <p class="server-usage-text small-label-text">CPU:</p>
-                     <p id="server-overlay-cpu" class="server-usage-text value-text">100%</p>
+                    <p class="server-usage-text small-label-text">CPU</p>
+                    <p id="server-overlay-cpu" class="server-usage-text value-text">0%</p>
                 </div>
                 <div class="label-value-container">
-                    <p class="server-usage-text">Memory:</p>
-                    <p id="server-overlay-mem" class="server-usage-text value-text">16000MB</p>
+                    <p class="server-usage-text small-label-text">Memory</p>
+                    <p id="server-overlay-mem" class="server-usage-text value-text">0 MB</p>
                 </div>
                 <div class="label-value-container">
-                    <p class="server-usage-text">Uptime:</p>
-                    <p id="server-overlay-uptime" class="server-usage-text value-text">100D : 24H : 60M : 60S</p>
+                    <p class="server-usage-text small-label-text">Uptime</p>
+                    <p id="server-overlay-uptime" class="server-usage-text value-text">0D : 0H : 0M : 0S</p>
                 </div>
             </div>
         </div>
-            
+
         <div class="change-port-div">
-            <input type="text" class="new-server-input change-port" placeholder="Port?" id="change-port-text">
-            <button class="server-overlay-button" id="change-port-button" autocomplete="off">Change</button>
-            <p id="change-port-info-text"></p>
-        </div>
-        
-        <div class="server-overlay-buttons">
-            <button id="stop-edit-server-overlay-button" class="server-overlay-button">Stop</button>
-            <button id="start-edit-server-overlay-button" class="server-overlay-button">Start</button>
-            <button id="restart-edit-server-overlay-button" class="server-overlay-button">Restart</button>
+            <input type="text" class="new-server-input change-port" placeholder="New port (1001–65535)" id="change-port-text" autocomplete="off">
+            <button class="server-overlay-button" id="change-port-button" type="button">Change Port</button>
+            <p id="change-port-info-text" role="status" aria-live="polite"></p>
         </div>
 
+        <div class="server-overlay-buttons">
+            <button id="stop-edit-server-overlay-button" class="server-overlay-button" type="button">Stop</button>
+            <button id="start-edit-server-overlay-button" class="server-overlay-button" type="button">Start</button>
+            <button id="restart-edit-server-overlay-button" class="server-overlay-button primary-modal-btn" type="button">Restart</button>
+        </div>
     </div>
 
-    <div id="new-server-overlay" class="server-overlay">
+    <div id="new-server-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-label="Create new PM2 server">
+        <div class="server-top-bar-div">
+            <h3 class="modal-heading">New PM2 Server</h3>
+            <button class="server-overlay-button top-bar icon-close-btn" id="close-new-server-overlay-button" type="button" aria-label="Close dialog">✕</button>
+        </div>
 
         <div class="checkbox-div">
-            <label for="ecosystem-checkbox">Create Ecosystem File?</label>
             <input type="checkbox" id="ecosystem-checkbox" class="checkbox-style">
+            <label for="ecosystem-checkbox">Create new ecosystem.config.js file</label>
         </div>
 
         <div class="create-server-section" id="create-ecosystem-file-div" style="display: none;">
-            
             <div class="new-server-inputs-div">
-
                 <div class="inputs-section-holder-div column">
                     <input type="text" id="port-number-input" class="new-server-input full-width" placeholder="Port" autocomplete="off">
-    
-                    <input type="text" id="root-folder-input" class="new-server-input full-width" placeholder="Root Folder"autocomplete="off">
-                        
+                    <input type="text" id="root-folder-input" class="new-server-input full-width" placeholder="Root Folder" autocomplete="off">
                     <input type="text" id="server-file-location-input" class="new-server-input full-width" placeholder="Server File Location" autocomplete="off">
                 </div>
 
-                <div class="inputs-section-holder-div column">
+                <div class="inputs-section-holder-div column validation-panel">
                     <p id="port-number-input-info">Port Info</p>
                     <p id="root-folder-input-info">Root Folder Info</p>
                     <p id="server-file-location-input-info">Server File Location Info</p>
                 </div>
-
             </div>
-
         </div>
 
         <div class="create-server-section" id="existing-ecosystem-file-div">
-
             <div class="new-server-inputs-div">
+                <div class="inputs-section-holder-div">
+                    <div class="new-server-input-info">
+                        <input type="text" id="ecosystem-file-location-input" class="new-server-input" placeholder="Ecosystem file folder" autocomplete="off">
+                    </div>
+                    <button class="server-overlay-button input-button" id="load-ecosystem-file-btn" type="button">Load</button>
+                </div>
 
                 <div class="inputs-section-holder-div">
                     <div class="new-server-input-info">
-                        <input type="text" id="ecosystem-file-location-input" class="new-server-input" placeholder="File Location" autocomplete="off">
+                        <input type="text" id="new-port-input" class="new-server-input" placeholder="Override port (optional)" autocomplete="off">
                     </div>
-                    <button class="server-overlay-button input-button" id="load-ecosystem-file-btn">Load</button>
-                </div>
-
-
-                <div class="inputs-section-holder-div">    
-                    <div class="new-server-input-info">
-                        <input type="text" id="new-port-input" class="new-server-input" placeholder="Change Port?" autocomplete="off">
-                    </div>
-                    <button class="server-overlay-button input-button" id="load-ecosystem-file-btn">Check</button>
+                    <button class="server-overlay-button input-button" id="check-ecosystem-port-btn" type="button">Check</button>
                 </div>
             </div>
-    
-
 
             <div class="ecosystem-file-details-div">
-                <p id="ecosystem-server-name">Name</p>
-                <p id="ecosystem-server-port">Port</p>
+                <p id="ecosystem-server-name">Name: --</p>
+                <p id="ecosystem-server-port">Port: --</p>
             </div>
         </div>
 
         <div class="server-overlay-buttons">
-            <button class="server-overlay-button" id="close-new-server-overlay-button">Close</button>
-            <button class="server-overlay-button" id="check-new-server-overlay-button" style="display:none;">Check</button>
-            <button class="server-overlay-button" id="create-new-server-overlay-button">Create</button>
+            <button class="server-overlay-button" id="check-new-server-overlay-button" type="button" style="display:none;">Validate</button>
+            <button class="server-overlay-button primary-modal-btn" id="create-new-server-overlay-button" type="button">Create Server</button>
         </div>
-    </div> 
-    
-    <div id="edit-tunnel-overlay" class="server-overlay">
+    </div>
+
+    <div id="edit-tunnel-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-labelledby="tunnel-overlay-name">
         <div class="server-top-bar-div">
-            <button id="delete-edit-tunnel-overlay-button" class="server-overlay-button top-bar"></button>
-            <button id="close-edit-tunnel-overlay-button" class="server-overlay-button top-bar">X</button>
+            <button id="delete-edit-tunnel-overlay-button" class="server-overlay-button top-bar icon-danger-btn" type="button" aria-label="Delete tunnel" title="Delete tunnel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path>
+                    <path d="M14 11v6"></path>
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+            </button>
+            <button id="close-edit-tunnel-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
 
         <div class="tunnel-name-div">
@@ -567,7 +746,7 @@
 
         <div class="tunnel-data-div">
             <div class="tunnel-details-section">
-                <p class="tunnel-detail-p" id="tunnel-id-p">Tunnel Id</p>
+                <p class="tunnel-detail-p" id="tunnel-id-p">Tunnel ID</p>
                 <p class="tunnel-detail-p" id="tunnel-created-p">Date Created</p>
                 <p class="tunnel-detail-p" id="tunnel-status-p">Status</p>
             </div>
@@ -583,43 +762,51 @@
         </div>
 
         <div class="server-overlay-buttons cloudflare-tunnel">
-            <a href="" target="_blank" target="noopener noreferrer" id="visit-tunnel-link"><button class="server-overlay-button">Visit Site</button></a>
+            <a href="" target="_blank" rel="noopener noreferrer" id="visit-tunnel-link" class="overlay-link-wrap">
+                <button class="server-overlay-button primary-modal-btn" type="button">Visit Site</button>
+            </a>
         </div>
     </div>
 
-    <div id="new-tunnel-overlay" class="server-overlay">
-        <div class="server-top-bar-div flex-right">
-            <button id="close-new-tunnel-overlay-button" class="server-overlay-button top-bar">X</button>
+    <div id="new-tunnel-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-label="Create new Cloudflare tunnel">
+        <div class="server-top-bar-div">
+            <h3 class="tunnel-overlay-title modal-heading">New Cloudflare Tunnel</h3>
+            <button id="close-new-tunnel-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
+
         <div class="create-server-section" id="create-permenant-tunnel-div" style="display: flex">
-            <div class="tunnel-name-div">
-                <h3 class="tunnel-overlay-title">New Tunnel</h3>
-            </div>
             <div class="inputs-section-holder-div column cloudflare-tunnel">
-                <input type="text" id="tunnel-name-input" class="new-server-input cloudflare-input" placeholder="Name" autocomplete="off">
-                <input type="text" id="tunnel-port-input" class="new-server-input cloudflare-input" placeholder="Local Port"autocomplete="off">
-                <input type="text" id="tunnel-domain-input" class="new-server-input cloudflare-input" placeholder="Domain" autocomplete="off">
+                <input type="text" id="tunnel-name-input" class="new-server-input cloudflare-input" placeholder="Tunnel Name" autocomplete="off">
+                <input type="text" id="tunnel-port-input" class="new-server-input cloudflare-input" placeholder="Local Port" autocomplete="off">
+                <input type="text" id="tunnel-domain-input" class="new-server-input cloudflare-input" placeholder="Public Domain" autocomplete="off">
             </div>
             <div class="server-overlay-buttons">
-                <button id="create-tunnel-button" class="server-overlay-button">Create</button>
+                <button id="create-tunnel-button" class="server-overlay-button primary-modal-btn" type="button">Create Tunnel</button>
             </div>
         </div>
-        
     </div>
 
-    <div id="edit-ngrok-overlay" class="server-overlay">
+    <div id="edit-ngrok-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-label="Manage ngrok tunnel">
         <div class="server-top-bar-div">
-            <button id="delete-edit-ngrok-overlay-button" class="server-overlay-button top-bar"></button>
-            <button id="close-edit-ngrok-overlay-button" class="server-overlay-button top-bar">X</button>
+            <button id="delete-edit-ngrok-overlay-button" class="server-overlay-button top-bar icon-danger-btn" type="button" aria-label="Delete temporary tunnel" title="Delete temporary tunnel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path>
+                    <path d="M14 11v6"></path>
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+            </button>
+            <button id="close-edit-ngrok-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
 
         <div class="tunnel-name-div">
-            <h3 class="ngrok-overlay-name">NGROK</h3>
+            <h3 class="ngrok-overlay-name">NGROK Tunnel</h3>
         </div>
 
         <div class="tunnel-data-div ngrok-data-div">
             <div class="tunnel-details-section ngrok-tunnel-section">
-                <p class="tunnel-detail-p" id="ngrok-id-p">Tunnel Id</p>
+                <p class="tunnel-detail-p" id="ngrok-id-p">Tunnel ID</p>
                 <p class="tunnel-detail-p" id="ngrok-created-p">Date Created</p>
                 <p class="tunnel-detail-p" id="ngrok-forwards-p">Forwards To</p>
                 <p class="tunnel-detail-p" id="ngrok-url-p">URL</p>
@@ -627,28 +814,27 @@
         </div>
 
         <div class="server-overlay-buttons cloudflare-tunnel">
-            <a href="" target="_blank" target="noopener noreferrer" id="visit-ngrok-link"><button class="server-overlay-button">Visit Site</button></a>
+            <a href="" target="_blank" rel="noopener noreferrer" id="visit-ngrok-link" class="overlay-link-wrap">
+                <button class="server-overlay-button primary-modal-btn" type="button">Visit Site</button>
+            </a>
         </div>
     </div>
 
-    <div id="new-ngrok-overlay" class="server-overlay">
-        <div class="server-top-bar-div flex-right">
-            <button id="close-new-ngrok-overlay-button" class="server-overlay-button top-bar">X</button>
-        </div>
-
-        <div class="tunnel-name-div">
-            <h3 class="tunnel-overlay-title">New Temp Tunnel</h3>
+    <div id="new-ngrok-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-label="Create temporary ngrok tunnel">
+        <div class="server-top-bar-div">
+            <h3 class="tunnel-overlay-title modal-heading">New Temp Tunnel</h3>
+            <button id="close-new-ngrok-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
 
         <div class="inputs-section-holder-div column cloudflare-tunnel">
-            <input type="text" id="ngrok-port-input" class="new-server-input cloudflare-input" placeholder="Port" autocomplete="off">
-            <input type="text" id="ngrok-domain-input" class="new-server-input cloudflare-input" placeholder="Domain - Not Needed" autocomplete="off">
-    </div>
+            <input type="text" id="ngrok-port-input" class="new-server-input cloudflare-input" placeholder="Local Port" autocomplete="off">
+            <input type="text" id="ngrok-domain-input" class="new-server-input cloudflare-input" placeholder="Custom Domain (optional)" autocomplete="off">
+        </div>
         <div class="server-overlay-buttons">
-            <button id="create-ngrok-button" class="server-overlay-button">Create</button>
+            <button id="create-ngrok-button" class="server-overlay-button primary-modal-btn" type="button">Create Tunnel</button>
         </div>
     </div>
-    
+
     <script src="scripts/script.js"></script>
     <script src="scripts/pm2.js"></script>
     <script src="scripts/details.js"></script>
