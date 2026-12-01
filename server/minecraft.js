@@ -382,6 +382,8 @@ function buildDockerRunArgs(server) {
       "-i",
       "-p",
       `${server.port}:19132/udp`,
+      "-p",
+      `${server.port}:19132/tcp`,
       "-v",
       `${server.dataDir}:/data`,
       "--memory",
