@@ -380,10 +380,8 @@ function buildDockerRunArgs(server) {
   } else {
     args.push(
       "-i",
-      "-p",
-      `${server.port}:19132/udp`,
-      "-p",
-      `${server.port}:19132/tcp`,
+      "--network",
+      "host",
       "-v",
       `${server.dataDir}:/data`,
       "--memory",
@@ -394,6 +392,10 @@ function buildDockerRunArgs(server) {
       `VERSION=${server.version}`,
       "-e",
       `SERVER_NAME=${server.motd || server.name}`,
+      "-e",
+      `SERVER_PORT=${server.port}`,
+      "-e",
+      `SERVER_UDP_PORTS=${server.port}`,
       "-e",
       `GAMEMODE=${server.gamemode || "survival"}`,
       "-e",
