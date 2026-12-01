@@ -944,6 +944,20 @@ router.put("/servers/:id/properties", async (req, res) => {
 router.get("/playit/status", async (req, res) => {
   const [binary, state] = await Promise.all([checkPlayitBinary(), checkPlayitRunning()]);
 
+  let logs = playit_logs.slice(-50);
+  if (logs.length === 0 && !state.managed && fs.existsSync("/var/log/playit/playit.log")) {
+    try {
+      const raw = fs.readFileSync("/var/log/playit/playit.log", "utf8");
+      logs = raw
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== "")
+        .slice(-50)
+        .map((line) => ({ time: null, line: line }));
+    } catch (_err) {
+      // Ignore log read errors
+    }
+  }
+
   res.status(200).json({
     installed: binary.installed,
     binaryPath: binary.path,
@@ -952,7 +966,7 @@ router.get("/playit/status", async (req, res) => {
     pid: state.pid,
     claimUrl: playit_claim_url,
     secretConfigured: Boolean(process.env.PLAYIT_SECRET),
-    logs: playit_logs.slice(-50),
+    logs: logs,
   });
 });
 
