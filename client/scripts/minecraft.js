@@ -167,7 +167,9 @@ async function RefreshMcHealth() {
             SetDotClass(mc_playit_dot, "online");
             mc_playit_status.textContent = data.playit.managed
                 ? `Running (PID ${data.playit.pid})`
-                : `Running (System PID ${data.playit.pid})`;
+                : data.playit.pid
+                    ? `Running (System PID ${data.playit.pid})`
+                    : "Running (System Service)";
             mc_playit_start_btn.disabled = true;
             mc_playit_stop_btn.disabled = !data.playit.managed;
         } else {

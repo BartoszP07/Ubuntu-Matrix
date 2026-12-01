@@ -170,18 +170,33 @@ async function checkPlayitRunning() {
   }
 
   if (process.platform === "linux") {
+    for (const proc_name of ["playit", "playitd"]) {
+      try {
+        const { stdout } = await execFileAsync("pgrep", ["-x", proc_name], { timeout: 3000 });
+        const pid = parseInt(stdout.trim().split(/\r?\n/)[0], 10);
+        if (!Number.isNaN(pid)) {
+          return {
+            running: true,
+            managed: false,
+            pid: pid,
+          };
+        }
+      } catch (_err) {
+        // pgrep exits 1 when not running
+      }
+    }
+
     try {
-      const { stdout } = await execFileAsync("pgrep", ["-x", "playit"], { timeout: 3000 });
-      const pid = parseInt(stdout.trim().split(/\r?\n/)[0], 10);
-      if (!Number.isNaN(pid)) {
+      const { stdout } = await execFileAsync("systemctl", ["is-active", "playit"], { timeout: 3000 });
+      if (stdout.trim() === "active") {
         return {
           running: true,
           managed: false,
-          pid: pid,
+          pid: null,
         };
       }
     } catch (_err) {
-      // pgrep exits 1 when not running
+      // service not active or systemd unavailable
     }
   }
 
