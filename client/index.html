@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="style/cloudflare.css">
     <link rel="stylesheet" href="style/ngrok.css">
     <link rel="stylesheet" href="style/helper.css">
+    <link rel="stylesheet" href="style/minecraft.css">
 </head>
 <body>
     <aside id="side-bar" aria-label="Dashboard navigation">
@@ -54,6 +55,14 @@
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
                 </svg>
                 <span>Ngrok Temp Tunnels</span>
+            </button>
+            <button class="side-button" id="minecraft-btn" type="button">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                </svg>
+                <span>Minecraft Servers</span>
             </button>
 
             <span class="sidebar-group-label">System</span>
@@ -145,6 +154,18 @@
                         <span class="welcome-tile-desc">Expose local ports on demand with temporary HTTPS URLs.</span>
                     </button>
 
+                    <button type="button" class="welcome-tile" data-nav-target="minecraft-btn">
+                        <span class="welcome-tile-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                        </span>
+                        <span class="welcome-tile-title">Minecraft Servers</span>
+                        <span class="welcome-tile-desc">Run Java &amp; Bedrock servers in Docker with playit.gg forwarding.</span>
+                    </button>
+
                     <button type="button" class="welcome-tile" data-nav-target="storage-btn">
                         <span class="welcome-tile-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -229,6 +250,56 @@
                 <article class="server-card ngrok-card add-resource-card" id="add-ngrok-card">
                     <h3 class="pm2-card-name">New Tunnel</h3>
                     <button class="new-server" id="new-ngrok-button" type="button" aria-label="Create new temporary tunnel">+</button>
+                </article>
+            </div>
+        </section>
+
+        <section id="minecraft-section" class="main-section" style="display: none;">
+            <header class="section-header">
+                <div class="section-header-text">
+                    <h1 class="main-titles">Minecraft Servers</h1>
+                    <p class="section-subtitle">Java &amp; Bedrock Docker servers with playit.gg port forwarding</p>
+                </div>
+                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+            </header>
+
+            <div class="mc-status-bar">
+                <div class="mc-status-group">
+                    <div class="mc-env-item">
+                        <span class="status-circle" id="mc-docker-dot" aria-hidden="true"></span>
+                        <div class="mc-env-text">
+                            <span class="mc-env-label">Docker Engine</span>
+                            <span class="mc-env-value" id="mc-docker-status">Checking...</span>
+                        </div>
+                    </div>
+                    <div class="mc-env-divider" aria-hidden="true"></div>
+                    <div class="mc-env-item">
+                        <span class="status-circle" id="mc-playit-dot" aria-hidden="true"></span>
+                        <div class="mc-env-text">
+                            <span class="mc-env-label">playit.gg Agent</span>
+                            <span class="mc-env-value" id="mc-playit-status">Checking...</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mc-playit-actions">
+                    <button type="button" class="mc-action-btn primary" id="mc-playit-start-btn">Start playit</button>
+                    <button type="button" class="mc-action-btn" id="mc-playit-stop-btn" disabled>Stop playit</button>
+                    <button type="button" class="mc-action-btn" id="mc-playit-logs-btn">Agent Logs</button>
+                    <a href="https://playit.gg/account/tunnels" target="_blank" rel="noopener noreferrer" class="mc-action-btn">playit.gg Dashboard</a>
+                </div>
+            </div>
+
+            <div class="mc-claim-banner" id="mc-claim-banner" style="display: none;">
+                <span>Claim this server in your playit.gg account to activate tunnels:</span>
+                <a id="mc-claim-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+
+            <div class="mc-alert-banner" id="mc-alert-banner" style="display: none;" role="alert"></div>
+
+            <div class="cards" id="mc-cards">
+                <article class="server-card add-resource-card" id="add-mc-card">
+                    <h3 class="pm2-card-name">New Minecraft Server</h3>
+                    <button class="new-server" id="new-mc-button" type="button" aria-label="Create new Minecraft server">+</button>
                 </article>
             </div>
         </section>
@@ -835,6 +906,235 @@
         </div>
     </div>
 
+    <div id="new-mc-overlay" class="server-overlay mc-overlay-wide" role="dialog" aria-modal="true" aria-label="Create new Minecraft server">
+        <div class="server-top-bar-div">
+            <h3 class="modal-heading">New Minecraft Server</h3>
+            <button id="close-new-mc-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
+        </div>
+
+        <div class="mc-edition-toggle" role="group" aria-label="Minecraft edition">
+            <button type="button" id="mc-edition-java-btn" class="mc-edition-option active">
+                <span>Java Edition</span>
+                <span class="mc-edition-hint">TCP • Default 25565</span>
+            </button>
+            <button type="button" id="mc-edition-bedrock-btn" class="mc-edition-option">
+                <span>Bedrock Edition</span>
+                <span class="mc-edition-hint">UDP • Default 19132</span>
+            </button>
+        </div>
+
+        <div class="mc-form-grid">
+            <div class="mc-field full">
+                <label for="mc-name-input">Server Name</label>
+                <input type="text" id="mc-name-input" class="new-server-input full-width" placeholder="e.g. Survival SMP" autocomplete="off">
+            </div>
+
+            <div class="mc-field" id="mc-java-software-field">
+                <label for="mc-software-select">Server Software</label>
+                <select id="mc-software-select" class="mc-select">
+                    <option value="PAPER" selected>Paper (Recommended)</option>
+                    <option value="VANILLA">Vanilla</option>
+                    <option value="FABRIC">Fabric</option>
+                    <option value="PURPUR">Purpur</option>
+                    <option value="FORGE">Forge</option>
+                </select>
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-version-input">Version</label>
+                <input type="text" id="mc-version-input" class="new-server-input full-width" value="LATEST" placeholder="LATEST or e.g. 1.21.4" autocomplete="off">
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-port-input">Local Port</label>
+                <input type="number" id="mc-port-input" class="new-server-input full-width" value="25565" min="1024" max="65535">
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-memory-input">RAM Allocation (MB)</label>
+                <input type="number" id="mc-memory-input" class="new-server-input full-width" value="2048" min="512" max="16384" step="256">
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-gamemode-select">Gamemode</label>
+                <select id="mc-gamemode-select" class="mc-select">
+                    <option value="survival" selected>Survival</option>
+                    <option value="creative">Creative</option>
+                    <option value="adventure">Adventure</option>
+                </select>
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-difficulty-select">Difficulty</label>
+                <select id="mc-difficulty-select" class="mc-select">
+                    <option value="peaceful">Peaceful</option>
+                    <option value="easy">Easy</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Hard</option>
+                </select>
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-max-players-input">Max Players</label>
+                <input type="number" id="mc-max-players-input" class="new-server-input full-width" value="10" min="1" max="100">
+            </div>
+
+            <div class="mc-field">
+                <label for="mc-playit-address-input">playit.gg Public Address (optional)</label>
+                <input type="text" id="mc-playit-address-input" class="new-server-input full-width" placeholder="e.g. world.gl.joinmc.link" autocomplete="off">
+            </div>
+        </div>
+
+        <div class="checkbox-div">
+            <input type="checkbox" id="mc-eula-checkbox" class="checkbox-style">
+            <label for="mc-eula-checkbox">I accept the Minecraft End User License Agreement (EULA)</label>
+        </div>
+
+        <p id="mc-create-feedback" class="mc-feedback" role="status" aria-live="polite"></p>
+
+        <div class="server-overlay-buttons">
+            <button id="mc-create-submit-btn" class="server-overlay-button primary-modal-btn" type="button">Create &amp; Start Server</button>
+        </div>
+    </div>
+
+    <div id="manage-mc-overlay" class="server-overlay mc-overlay-wide" role="dialog" aria-modal="true" aria-labelledby="mc-manage-name">
+        <div class="server-top-bar-div">
+            <button id="delete-manage-mc-overlay-button" class="server-overlay-button top-bar icon-danger-btn" type="button" aria-label="Delete Minecraft server" title="Delete Minecraft server">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                    <path d="M10 11v6"></path>
+                    <path d="M14 11v6"></path>
+                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+            </button>
+            <div class="mc-delete-options">
+                <input type="checkbox" id="mc-delete-files-checkbox" class="checkbox-style">
+                <label for="mc-delete-files-checkbox">Also delete world files on delete</label>
+            </div>
+            <button id="close-manage-mc-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
+        </div>
+
+        <div class="mc-card-header">
+            <h3 class="modal-heading" id="mc-manage-name">Server Name</h3>
+            <span class="mc-edition-badge java" id="mc-manage-badge">Java</span>
+        </div>
+
+        <div class="mc-manage-tabs" role="tablist">
+            <button type="button" class="mc-tab-btn active" data-mc-tab="overview">Overview</button>
+            <button type="button" class="mc-tab-btn" data-mc-tab="console">Live Console</button>
+            <button type="button" class="mc-tab-btn" data-mc-tab="properties">server.properties</button>
+        </div>
+
+        <div class="mc-tab-panel active" id="mc-tab-overview">
+            <div class="server-info-div">
+                <div class="website-server-info-div">
+                    <div class="label-value-container">
+                        <p class="label-text">Status</p>
+                        <p class="value-text" id="mc-manage-status">--</p>
+                    </div>
+                    <div class="label-value-container">
+                        <p class="label-text">Local Port</p>
+                        <p class="value-text" id="mc-manage-port">--</p>
+                    </div>
+                    <div class="label-value-container">
+                        <p class="label-text">Software</p>
+                        <p class="value-text" id="mc-manage-version">--</p>
+                    </div>
+                </div>
+                <div class="website-server-usage-div">
+                    <div class="label-value-container">
+                        <p class="server-usage-text small-label-text">CPU</p>
+                        <p class="server-usage-text value-text" id="mc-manage-cpu">0%</p>
+                    </div>
+                    <div class="label-value-container">
+                        <p class="server-usage-text small-label-text">Memory</p>
+                        <p class="server-usage-text value-text" id="mc-manage-mem">0 MiB</p>
+                    </div>
+                    <div class="label-value-container">
+                        <p class="server-usage-text small-label-text">World Folder</p>
+                        <p class="server-usage-text value-text" id="mc-manage-dir" style="font-size: 0.78rem; word-break: break-all;">--</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mc-playit-edit-row">
+                <input type="text" id="mc-manage-playit-input" class="new-server-input" placeholder="playit.gg public address (e.g. world.gl.joinmc.link)" autocomplete="off">
+                <button type="button" id="mc-manage-playit-save-btn" class="mc-action-btn primary">Save Address</button>
+                <button type="button" id="mc-manage-playit-copy-btn" class="mc-action-btn">Copy</button>
+            </div>
+
+            <p id="mc-manage-feedback" class="mc-feedback" role="status" aria-live="polite"></p>
+
+            <div class="server-overlay-buttons">
+                <button id="mc-stop-btn" class="server-overlay-button" type="button">Stop</button>
+                <button id="mc-start-btn" class="server-overlay-button" type="button">Start</button>
+                <button id="mc-restart-btn" class="server-overlay-button primary-modal-btn" type="button">Restart</button>
+            </div>
+        </div>
+
+        <div class="mc-tab-panel" id="mc-tab-console">
+            <pre id="mc-console-output" class="mc-console-output">Waiting for logs...</pre>
+            <div class="mc-command-row">
+                <input type="text" id="mc-command-input" class="new-server-input" placeholder="Run server command (e.g. list, op Player, save-all)" autocomplete="off">
+                <button type="button" id="mc-command-send-btn" class="mc-action-btn primary">Send</button>
+            </div>
+            <p id="mc-console-feedback" class="mc-feedback" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="mc-tab-panel" id="mc-tab-properties">
+            <div class="mc-props-grid">
+                <div class="mc-field full">
+                    <label for="mc-prop-motd">Server MOTD / Name</label>
+                    <input type="text" id="mc-prop-motd" class="new-server-input full-width" autocomplete="off">
+                </div>
+                <div class="mc-field">
+                    <label for="mc-prop-gamemode">Gamemode</label>
+                    <select id="mc-prop-gamemode" class="mc-select">
+                        <option value="survival">Survival</option>
+                        <option value="creative">Creative</option>
+                        <option value="adventure">Adventure</option>
+                    </select>
+                </div>
+                <div class="mc-field">
+                    <label for="mc-prop-difficulty">Difficulty</label>
+                    <select id="mc-prop-difficulty" class="mc-select">
+                        <option value="peaceful">Peaceful</option>
+                        <option value="easy">Easy</option>
+                        <option value="normal">Normal</option>
+                        <option value="hard">Hard</option>
+                    </select>
+                </div>
+                <div class="mc-field">
+                    <label for="mc-prop-max-players">Max Players</label>
+                    <input type="number" id="mc-prop-max-players" class="new-server-input full-width" min="1" max="100">
+                </div>
+                <div class="mc-field" style="justify-content: center;">
+                    <div class="checkbox-div">
+                        <input type="checkbox" id="mc-prop-whitelist" class="checkbox-style">
+                        <label for="mc-prop-whitelist">Enable Whitelist / Allow-list</label>
+                    </div>
+                    <div class="checkbox-div">
+                        <input type="checkbox" id="mc-prop-online-mode" class="checkbox-style">
+                        <label for="mc-prop-online-mode">Online Mode (Microsoft Auth)</label>
+                    </div>
+                </div>
+            </div>
+            <p id="mc-props-feedback" class="mc-feedback" role="status" aria-live="polite"></p>
+            <div class="server-overlay-buttons">
+                <button type="button" id="mc-props-save-btn" class="server-overlay-button primary-modal-btn">Save Properties</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="playit-logs-overlay" class="server-overlay mc-overlay-wide" role="dialog" aria-modal="true" aria-label="playit.gg agent logs">
+        <div class="server-top-bar-div">
+            <h3 class="modal-heading">playit.gg Agent Logs</h3>
+            <button id="close-playit-logs-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
+        </div>
+        <pre id="playit-logs-output" class="mc-console-output">Loading...</pre>
+    </div>
+
     <script src="scripts/script.js"></script>
     <script src="scripts/pm2.js"></script>
     <script src="scripts/details.js"></script>
@@ -842,5 +1142,6 @@
     <script src="scripts/cloudflare.js"></script>
     <script src="scripts/ngrok.js"></script>
     <script src="scripts/helper.js"></script>
+    <script src="scripts/minecraft.js"></script>
 </body>
 </html>

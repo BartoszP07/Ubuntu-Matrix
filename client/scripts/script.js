@@ -6,6 +6,7 @@ let welcome_section = document.getElementById("welcome-section");
 let pm2_section = document.getElementById("pm2-section");
 let cloudflare_section = document.getElementById("cloudflare-section");
 let ngrok_section = document.getElementById("ngrok-section");
+let minecraft_section = document.getElementById("minecraft-section");
 let storage_section = document.getElementById("storage-section");
 let details_section = document.getElementById("details-section");
 let helper_section = document.getElementById("helper-section");
@@ -15,6 +16,7 @@ let title_button = document.getElementById("title-button");
 let pm2_server_button = document.getElementById("pm2-server-btn");
 let cloudflare_button = document.getElementById("cloudflare-btn");
 let ngrok_button = document.getElementById("ngrok-btn");
+let minecraft_button = document.getElementById("minecraft-btn");
 let storage_button = document.getElementById("storage-btn");
 let details_button = document.getElementById("details-btn");
 let helper_button = document.getElementById("helper-btn");
@@ -32,12 +34,14 @@ function HideAllSections(){
     pm2_section.style.display = "none";
     cloudflare_section.style.display = "none";
     ngrok_section.style.display = "none";
+    minecraft_section.style.display = "none";
     storage_section.style.display = "none";
     details_section.style.display = "none";
     helper_section.style.display = "none";
     pm2_server_button.classList.remove("active");
     cloudflare_button.classList.remove("active");
     ngrok_button.classList.remove("active");
+    minecraft_button.classList.remove("active");
     storage_button.classList.remove("active");
     details_button.classList.remove("active");
     helper_button.classList.remove("active");
@@ -80,6 +84,17 @@ ngrok_button.addEventListener("click", function(){
     ShowSection(ngrok_section);
     current_page = "ngrok";
     ngrok_button.classList.add("active");
+})
+
+// Show the Minecraft servers page
+minecraft_button.addEventListener("click", async function(){
+    HideAllSections();
+    ShowSection(minecraft_section);
+    current_page = "minecraft";
+    minecraft_button.classList.add("active");
+    if (typeof GetMinecraftData === "function") {
+        await GetMinecraftData();
+    }
 })
 
 // Show the server storage page
@@ -211,6 +226,20 @@ function CloseAnyOpenOverlay() {
         (new_ngrok && new_ngrok.classList.contains("appear"))
     )) {
         CloseNgrokOverlay();
+    }
+
+    const new_mc = document.getElementById("new-mc-overlay");
+    const manage_mc = document.getElementById("manage-mc-overlay");
+    const playit_logs = document.getElementById("playit-logs-overlay");
+
+    if (typeof CloseNewMcOverlay === "function" && new_mc && new_mc.classList.contains("appear")) {
+        CloseNewMcOverlay();
+    }
+    if (typeof CloseManageMcOverlay === "function" && manage_mc && manage_mc.classList.contains("appear")) {
+        CloseManageMcOverlay();
+    }
+    if (typeof ClosePlayitLogsOverlay === "function" && playit_logs && playit_logs.classList.contains("appear")) {
+        ClosePlayitLogsOverlay();
     }
 }
 

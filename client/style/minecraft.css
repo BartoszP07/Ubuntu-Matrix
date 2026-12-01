@@ -1,0 +1,412 @@
+/* =========================================
+   Minecraft Servers & playit.gg Section
+   ========================================= */
+
+.mc-status-bar {
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-lg);
+    color: var(--text-on-dark);
+    box-shadow: var(--shadow-card);
+}
+
+.mc-status-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.mc-env-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.mc-env-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.mc-env-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-on-dark-muted);
+}
+
+.mc-env-value {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-on-dark);
+}
+
+.mc-env-divider {
+    width: 1px;
+    height: 2rem;
+    background-color: var(--border-dark-strong);
+}
+
+.mc-playit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.mc-action-btn {
+    min-height: 2.35rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-dark-strong);
+    background-color: var(--bg-surface-raised);
+    color: var(--text-on-dark);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.mc-action-btn:hover:not(:disabled) {
+    background-color: var(--bg-surface-hover);
+    border-color: rgba(255, 255, 255, 0.24);
+}
+
+.mc-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.mc-action-btn.primary {
+    background-color: var(--accent-colour);
+    border-color: transparent;
+    color: #ffffff;
+}
+
+.mc-action-btn.primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+}
+
+.mc-claim-banner {
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto 1.25rem;
+    padding: 0.9rem 1.15rem;
+    border-radius: var(--radius-md);
+    background-color: #1f1b16;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fef3c7;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.88rem;
+}
+
+.mc-claim-banner a {
+    color: #fbbf24;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    word-break: break-all;
+}
+
+.mc-alert-banner {
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto 1.25rem;
+    padding: 0.85rem 1.15rem;
+    border-radius: var(--radius-md);
+    background-color: #241618;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #fecaca;
+    font-size: 0.88rem;
+}
+
+/* Minecraft Server Cards */
+.mc-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.mc-edition-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.mc-edition-badge.java {
+    background-color: rgba(234, 88, 12, 0.18);
+    color: #fdba74;
+    border: 1px solid rgba(234, 88, 12, 0.4);
+}
+
+.mc-edition-badge.bedrock {
+    background-color: rgba(34, 197, 94, 0.16);
+    color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.mc-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.mc-card-sub {
+    font-size: 0.82rem;
+    color: var(--text-on-dark-muted);
+    font-family: var(--font-mono);
+}
+
+.mc-card-address-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-dark);
+}
+
+.mc-card-address {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: #e4e4e7;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mc-copy-mini {
+    background: transparent;
+    border: 1px solid var(--border-dark-strong);
+    color: var(--text-on-dark-muted);
+    border-radius: 0.35rem;
+    padding: 0.18rem 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.mc-copy-mini:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Overlays */
+.mc-overlay-wide {
+    width: min(94vw, 48rem);
+}
+
+.mc-edition-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.mc-edition-option {
+    min-height: 2.85rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-dark-strong);
+    background-color: var(--bg-surface-raised);
+    color: var(--text-on-dark-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.mc-edition-option span.mc-edition-hint {
+    font-size: 0.74rem;
+    font-weight: 400;
+    font-family: var(--font-mono);
+    color: var(--text-on-dark-muted);
+}
+
+.mc-edition-option.active {
+    background-color: var(--accent-soft);
+    border-color: var(--accent-colour);
+    color: #ffffff;
+}
+
+.mc-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+.mc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.mc-field.full {
+    grid-column: 1 / -1;
+}
+
+.mc-field label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-on-dark-muted);
+}
+
+.mc-select {
+    width: 100%;
+    min-height: 2.6rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-dark-strong);
+    background-color: var(--bg-input);
+    color: var(--text-on-dark);
+    font-size: 0.9rem;
+}
+
+.mc-select:focus-visible {
+    outline: 2px solid var(--accent-colour);
+    outline-offset: 2px;
+}
+
+.mc-feedback {
+    min-height: 1.25rem;
+    font-size: 0.84rem;
+    color: #fca5a5;
+}
+
+.mc-feedback.success {
+    color: #86efac;
+}
+
+/* Manage Overlay Tabs */
+.mc-manage-tabs {
+    display: flex;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border-dark);
+    padding-bottom: 0.65rem;
+}
+
+.mc-tab-btn {
+    min-height: 2.25rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-on-dark-muted);
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.mc-tab-btn:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.mc-tab-btn.active {
+    background-color: var(--bg-surface-raised);
+    border-color: var(--accent-border);
+    color: #ffffff;
+}
+
+.mc-tab-panel {
+    display: none;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.mc-tab-panel.active {
+    display: flex;
+}
+
+.mc-console-output {
+    width: 100%;
+    height: 17rem;
+    overflow-y: auto;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    background-color: #0d0d10;
+    border: 1px solid var(--border-dark-strong);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: #d4d4d8;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.mc-command-row {
+    display: flex;
+    gap: 0.6rem;
+}
+
+.mc-command-row input {
+    flex: 1;
+}
+
+.mc-playit-edit-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.85rem 1rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+}
+
+.mc-playit-edit-row input {
+    flex: 1;
+    min-width: 12rem;
+}
+
+.mc-props-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.mc-delete-options {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--text-on-dark-muted);
+}
+
+@media (max-width: 640px) {
+    .mc-form-grid,
+    .mc-props-grid,
+    .mc-edition-toggle {
+        grid-template-columns: 1fr;
+    }
+
+    .mc-env-divider {
+        display: none;
+    }
+}

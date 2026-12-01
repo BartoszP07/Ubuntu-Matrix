@@ -13,6 +13,7 @@ const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const ngrok = require("@ngrok/ngrok");
+const minecraft_router = require("./minecraft");
 
 const app = express();
 
@@ -651,6 +652,9 @@ app.post("/api/upload", upload.single("file"), (req, res) => {
 
   res.json({ message: "Transfer complete!", filename: req.file.filename });
 });
+
+// Minecraft Servers & playit.gg -----------------------------------------------------------------------------------------
+app.use("/api/mc", minecraft_router);
 
 app.use((err, req, res, next) => {
   if (err.message.startsWith("Access Denied")) {
