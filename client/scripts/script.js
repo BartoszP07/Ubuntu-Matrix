@@ -71,11 +71,14 @@ pm2_server_button.addEventListener("click", async function(){
 })
 
 // Show the cloudflare tunnels page
-cloudflare_button.addEventListener("click", function(){
+cloudflare_button.addEventListener("click", async function(){
     HideAllSections();
     ShowSection(cloudflare_section);
     current_page = "cloudflare";
     cloudflare_button.classList.add("active");
+    if (typeof GetCloudflareTunnels === "function") {
+        await GetCloudflareTunnels();
+    }
 })
 
 // Show the temp tunnels page

@@ -13,6 +13,7 @@ const { spawn } = require("child_process");
 const ngrok = require("@ngrok/ngrok");
 const defaultMinecraftRouter = require("./minecraft");
 const { createPm2Manager } = require("./pm2-manager");
+const { createCloudflareManager } = require("./cloudflare-manager");
 
 /**
  * Creates the configured Express application without binding a port or connecting to PM2 automatically.
@@ -45,6 +46,13 @@ function createApp(options = {}) {
 
   const active_tunnels = new Map();
   const active_ngrok_tunnels = new Map();
+
+  const cloudflareManager = options.cloudflareManager || createCloudflareManager({
+    activeTunnels: active_tunnels,
+    fetch: options.fetch,
+    spawn: options.spawn,
+    getCredentials: options.getCloudflareCredentials,
+  });
 
   // PM2 -------------------------------------------------------------------------------------------------------------------
 
@@ -502,192 +510,122 @@ app.use("/api/mc", minecraftRouter);
 // Cloudflare Tunnels ----------------------------------------------------------------------------------------------------
 // Get all cloudflare tunnels
 app.get("/api/get-cloudflare-tunnels", async (req, res) => {
-  // Get the account token and api key from the environment
-  const account_id = process.env.CF_ACCOUNT_ID;
-  const api_token = process.env.CF_API_TOKEN;
-
-  try{
-    // Call the cloudflare tunnel api
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account_id}/tunnels`, {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${api_token}`,
-        "Content-Type": "application/json"
-      }
-    });
-
-    // Get the data from the api call
-    const data = await response.json();
-
-    // Check if the fetch was ok
-    if (data.success){
-      res.status(200).json({ tunnels: data.result });
+  try {
+    const result = await cloudflareManager.listTunnels();
+    if (result.statusCode !== 200) {
+      return res.status(result.statusCode).json({ error: result.error });
     }
-    else{
-      res.status(400).json({ error: data.errors });
-    }
-  }
-  catch (err){
+    return res.status(200).json({ tunnels: result.tunnels, zones: result.zones });
+  } catch (err) {
     console.error("Cloudflare fetch failed:", err);
-    res.status(500).json({ error: "Server error fetching tunnels" });
+    return res.status(500).json({ error: "Server error fetching tunnels" });
   }
-
-  
-
 });
 
 // Get config of specific tunnel
 app.get("/api/get-cloudflare-tunnel-config", async (req, res) => {
-  const tunnel_id = req.query.tunnel_id;
-  const account_id = process.env.CF_ACCOUNT_ID;
-  const api_token = process.env.CF_API_TOKEN;
-
-  try{
-    // Call the cloudflare api
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account_id}/cfd_tunnel/${tunnel_id}/configurations`, {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${api_token}`,
-        "Content-Type": "application/json"
-      }
+  try {
+    const result = await cloudflareManager.getTunnelConfig(req.query.tunnel_id);
+    if (result.statusCode !== 200) {
+      return res.status(result.statusCode).json({ error: result.error });
+    }
+    return res.status(200).json({
+      config: result.config,
+      routes: result.routes,
+      catch_all: result.catch_all,
+      version: result.version,
+      updated_at: result.updated_at,
     });
-
-    const data = await response.json();
-
-    if (data.success){
-      res.status(200).json({ config: data.result });
-    }
-    else{
-      res.status(400).json({ error: data.errors });
-    }
-  }
-  catch (err){
+  } catch (err) {
     console.error("Error getting tunnel config:", err);
-    res.status(500).json({ error: err });
+    return res.status(500).json({ error: err.message || "Error getting tunnel config" });
   }
 });
 
-// Create a permenant cloudflare tunnel
-app.post('/api/create-permanent-tunnel', async (req, res) => {
-    const account_id = process.env.CF_ACCOUNT_ID;
-    const api_token = process.env.CF_API_TOKEN;
-    console.log(req.body);
-    const { tunnel_name, local_port, public_domain } = req.body; 
-    
+// Add a public hostname route to a tunnel
+app.post("/api/cloudflare/tunnels/:id/routes", async (req, res) => {
+  try {
+    const result = await cloudflareManager.addRoute(req.params.id, req.body || {});
+    return res.status(result.statusCode).json(result);
+  } catch (err) {
+    console.error("Error adding tunnel route:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Failed to add route" });
+  }
+});
 
-    // Generate a 32-byte secret
-    const tunnel_secret = crypto.randomBytes(32).toString('base64');
+// Update an existing public hostname route on a tunnel
+app.put("/api/cloudflare/tunnels/:id/routes/:index", async (req, res) => {
+  try {
+    const result = await cloudflareManager.updateRoute(req.params.id, req.params.index, req.body || {});
+    return res.status(result.statusCode).json(result);
+  } catch (err) {
+    console.error("Error updating tunnel route:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Failed to update route" });
+  }
+});
 
-    try {
-        // 2. Create the Tunnel
-        const createRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account_id}/cfd_tunnel`, {
-            method: "POST",
-            headers: {
-                "Authorization": `Bearer ${api_token}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                name: tunnel_name,
-                tunnel_secret: tunnel_secret
-            })
-        });
-        const tunnel_data = await createRes.json();
-        
-        if (!tunnel_data.success) throw new Error(tunnel_data.errors[0].message);
-        const tunnel_id = tunnel_data.result.id;
+// Delete a public hostname route from a tunnel
+app.delete("/api/cloudflare/tunnels/:id/routes/:index", async (req, res) => {
+  try {
+    const result = await cloudflareManager.deleteRoute(req.params.id, req.params.index);
+    return res.status(result.statusCode).json(result);
+  } catch (err) {
+    console.error("Error deleting tunnel route:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Failed to delete route" });
+  }
+});
 
-        // Apply the Configuration
-        const config_res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account_id}/cfd_tunnel/${tunnel_id}/configurations`, {
-            method: "PUT",
-            headers: {
-                "Authorization": `Bearer ${api_token}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                config: {
-                    ingress: [
-                        {
-                            hostname: public_domain,
-                            service: `http://localhost:${local_port}`
-                        },
-                        { service: "http_status:404" } // The required catch-all rule
-                    ]
-                }
-            })
-        });
+// Reorder ingress routes on a tunnel
+app.post("/api/cloudflare/tunnels/:id/routes/reorder", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await cloudflareManager.reorderRoutes(req.params.id, body.from_index, body.to_index);
+    return res.status(result.statusCode).json(result);
+  } catch (err) {
+    console.error("Error reordering tunnel routes:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Failed to reorder routes" });
+  }
+});
 
-        // Construct the Token so you can actually run it
-        const token_pay_load = Buffer.from(JSON.stringify({
-            a: account_id,
-            t: tunnel_id,
-            s: tunnel_secret
-        })).toString('base64');
+// Update catch-all fallback rule on a tunnel
+app.put("/api/cloudflare/tunnels/:id/catch-all", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await cloudflareManager.updateCatchAll(req.params.id, body.service);
+    return res.status(result.statusCode).json(result);
+  } catch (err) {
+    console.error("Error updating catch-all rule:", err);
+    return res.status(500).json({ ok: false, error: err.message || "Failed to update catch-all rule" });
+  }
+});
 
-        // Start the cloudflare connector
-        const connector = spawn("cloudflared", [
-          "tunnel",
-          "run",
-          "--token",
-          token_pay_load
-        ]);
-
-        // Add to active tunnels map
-        active_tunnels.set(tunnel_id, connector);
-
-        res.json({ success: true, tunnel_id, token: token_pay_load });
-
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
+// Create a permanent cloudflare tunnel
+app.post("/api/create-permanent-tunnel", async (req, res) => {
+  try {
+    const result = await cloudflareManager.createPermanentTunnel(req.body || {});
+    return res.status(result.statusCode).json(result);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // Delete a cloudflare tunnel
-app.delete('/api/delete-tunnel', async (req, res) => {
-    console.log(req.body);
-    const { tunnel_id } = req.body;
-    const account_id = process.env.CF_ACCOUNT_ID;
-    const api_token = process.env.CF_API_TOKEN;
-
-    if (!tunnel_id) {
-        return res.status(400).json({ error: "Missing tunnel id" });
+app.delete("/api/delete-tunnel", async (req, res) => {
+  try {
+    const tunnelId = (req.body && req.body.tunnel_id) || req.query.tunnel_id;
+    const result = await cloudflareManager.deleteTunnel(tunnelId);
+    if (result.statusCode !== 200) {
+      return res.status(result.statusCode).json({
+        error: result.error,
+        details: result.details,
+      });
     }
-
-    // Kill the local cloudflared process if it's running
-    const connector_process = active_tunnels.get(tunnel_id);
-    if (connector_process) {
-        connector_process.kill();
-        active_tunnels.delete(tunnel_id);
-        console.log(`[${tunnel_id}] Local connector stopped.`);
-    }
-
-    try {
-        // Make the DELETE fetch call to the Cloudflare API
-        const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account_id}/cfd_tunnel/${tunnel_id}`, {
-            method: "DELETE",
-            headers: {
-                "Authorization": `Bearer ${api_token}`,
-                "Content-Type": "application/json"
-            }
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            console.error("Cloudflare API Error:", data.errors);
-            return res.status(500).json({ 
-                error: "Failed to delete tunnel from Cloudflare", 
-                details: data.errors 
-            });
-        }
-
-        // Return success
-        res.json({ success: true, message: "Tunnel successfully deleted from Cloudflare and local connector stopped." });
-
-    } catch (error) {
-        console.error("Server Error:", error);
-        res.status(500).json({ error: "Internal server error" });
-    }
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Server Error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
 });
 
 // TEMP TUNNELS (NGROK) -------------------------------------------------------------------------------------------------

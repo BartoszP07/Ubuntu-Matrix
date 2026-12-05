@@ -224,9 +224,12 @@
             <header class="section-header">
                 <div class="section-header-text">
                     <h1 class="main-titles">Cloudflare Tunnels</h1>
-                    <p class="section-subtitle">Permanent public ingress routes and tunnel health</p>
+                    <p class="section-subtitle">Monitor tunnel edge connections and manage public ingress routes</p>
                 </div>
-                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+                <div class="cf-header-actions">
+                    <button type="button" id="cf-refresh-btn" class="cf-btn cf-btn-light">Refresh</button>
+                    <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+                </div>
             </header>
 
             <div class="cards" id="cloudflare-cards">
@@ -235,6 +238,95 @@
                     <button class="new-server" id="new-tunnel-button" type="button" aria-label="Create new Cloudflare tunnel">+</button>
                 </article>
             </div>
+
+            <section id="cf-routes-section" class="cf-routes-panel" aria-label="Tunnel Routes">
+                <div class="cf-routes-header">
+                    <div class="cf-routes-title-group">
+                        <h2 class="cf-routes-heading">Tunnel Routes</h2>
+                        <span id="cf-routes-count" class="cf-pill">0 routes</span>
+                        <span id="cf-routes-meta" class="cf-pill cf-pill-muted">Config --</span>
+                    </div>
+
+                    <div class="cf-routes-toolbar">
+                        <label for="cf-route-tunnel-select" class="cf-sr-only">Select tunnel</label>
+                        <select id="cf-route-tunnel-select" class="cf-select"></select>
+                        <button type="button" id="cf-copy-cname-btn" class="cf-btn cf-btn-secondary">Copy CNAME</button>
+                        <button type="button" id="cf-open-add-route-btn" class="cf-btn cf-btn-primary">Add Route</button>
+                    </div>
+                </div>
+
+                <div class="cf-routes-subbar">
+                    <span id="cf-cname-display" class="cf-cname-text">CNAME target: --</span>
+                    <input type="search" id="cf-route-filter-input" class="new-server-input cf-filter-input" placeholder="Filter by hostname, service, or port..." autocomplete="off">
+                </div>
+
+                <div id="cf-remote-config-banner" class="cf-banner cf-banner-warn" hidden>
+                    This tunnel is not using remote Cloudflare-managed configuration. Route edits may require converting the tunnel to remote config in Cloudflare Zero Trust.
+                </div>
+
+                <div id="cf-route-form-panel" class="cf-route-form-panel" hidden>
+                    <div class="cf-route-form-header">
+                        <h3 id="cf-route-form-title">Add Public Route</h3>
+                    </div>
+
+                    <div class="cf-route-form-grid">
+                        <div class="cf-field">
+                            <label for="cf-route-hostname">Public Hostname</label>
+                            <input type="text" id="cf-route-hostname" list="cf-zones-datalist" class="new-server-input full-width" placeholder="e.g. app.bartoszp.dev" autocomplete="off">
+                            <datalist id="cf-zones-datalist"></datalist>
+                        </div>
+
+                        <div class="cf-field">
+                            <label for="cf-route-path">Path (optional)</label>
+                            <input type="text" id="cf-route-path" class="new-server-input full-width" placeholder="e.g. /api (leave empty for all paths)" autocomplete="off">
+                        </div>
+
+                        <div class="cf-field">
+                            <label for="cf-route-pm2-select">Quick-fill from PM2 Server</label>
+                            <select id="cf-route-pm2-select" class="cf-select full-width">
+                                <option value="">Choose a PM2 server...</option>
+                            </select>
+                        </div>
+
+                        <div class="cf-field">
+                            <label for="cf-route-service">Local Service or Port</label>
+                            <input type="text" id="cf-route-service" class="new-server-input full-width" placeholder="e.g. http://localhost:3004 or 3004" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div class="cf-route-form-footer">
+                        <label class="cf-checkbox-inline" for="cf-route-no-tls">
+                            <input type="checkbox" id="cf-route-no-tls" class="checkbox-style">
+                            <span>Skip origin TLS verification (noTLSVerify)</span>
+                        </label>
+
+                        <div class="cf-route-form-actions">
+                            <button type="button" id="cf-route-cancel-btn" class="cf-btn cf-btn-secondary">Cancel</button>
+                            <button type="button" id="cf-route-save-btn" class="cf-btn cf-btn-primary">Save Route</button>
+                        </div>
+                    </div>
+                </div>
+
+                <p id="cf-route-feedback" class="cf-feedback" role="status" aria-live="polite"></p>
+                <div id="cf-route-cname-hint" class="cf-cname-hint" hidden>
+                    <span id="cf-route-cname-hint-text"></span>
+                    <button type="button" id="cf-copy-dns-btn" class="cf-btn cf-btn-secondary cf-btn-sm">Copy CNAME Target</button>
+                </div>
+
+                <div id="cf-routes-list" class="cf-routes-list"></div>
+
+                <div id="cf-catchall-bar" class="cf-catchall-bar">
+                    <div class="cf-catchall-info">
+                        <span class="cf-catchall-label">Catch-all fallback</span>
+                        <span class="cf-catchall-desc">Handles requests that do not match any hostname rule</span>
+                    </div>
+                    <div class="cf-catchall-controls">
+                        <input type="text" id="cf-catchall-input" class="new-server-input cf-catchall-input" value="http_status:404" placeholder="http_status:404" autocomplete="off">
+                        <button type="button" id="cf-catchall-save-btn" class="cf-btn cf-btn-secondary">Save Fallback</button>
+                    </div>
+                    <p id="cf-catchall-feedback" class="cf-feedback" role="status" aria-live="polite"></p>
+                </div>
+            </section>
         </section>
 
         <section id="ngrok-section" class="main-section" style="display: none;">
@@ -804,7 +896,7 @@
         </div>
     </div>
 
-    <div id="edit-tunnel-overlay" class="server-overlay" role="dialog" aria-modal="true" aria-labelledby="tunnel-overlay-name">
+    <div id="edit-tunnel-overlay" class="server-overlay cf-overlay-wide" role="dialog" aria-modal="true" aria-labelledby="tunnel-overlay-name">
         <div class="server-top-bar-div">
             <button id="delete-edit-tunnel-overlay-button" class="server-overlay-button top-bar icon-danger-btn" type="button" aria-label="Delete tunnel" title="Delete tunnel">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -818,31 +910,48 @@
             <button id="close-edit-tunnel-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
 
+        <div id="cf-delete-tunnel-confirm" class="cf-confirm-bar" hidden>
+            <span>Delete this tunnel permanently from Cloudflare?</span>
+            <div class="cf-confirm-actions">
+                <button type="button" id="cf-cancel-delete-tunnel-btn" class="cf-btn cf-btn-secondary cf-btn-sm">Cancel</button>
+                <button type="button" id="cf-confirm-delete-tunnel-btn" class="cf-btn cf-btn-danger cf-btn-sm">Delete Tunnel</button>
+            </div>
+        </div>
+
         <div class="tunnel-name-div">
             <h3 class="tunnel-overlay-name" id="tunnel-overlay-name">Name</h3>
         </div>
 
         <div class="tunnel-data-div">
             <div class="tunnel-details-section">
-                <p class="tunnel-detail-p" id="tunnel-id-p">Tunnel ID</p>
-                <p class="tunnel-detail-p" id="tunnel-created-p">Date Created</p>
+                <div class="cf-detail-row">
+                    <p class="tunnel-detail-p" id="tunnel-id-p">Tunnel ID</p>
+                    <button type="button" id="cf-copy-id-btn" class="cf-btn cf-btn-secondary cf-btn-sm">Copy ID</button>
+                </div>
+                <div class="cf-detail-row">
+                    <p class="tunnel-detail-p" id="tunnel-cname-p">CNAME</p>
+                    <button type="button" id="cf-modal-copy-cname-btn" class="cf-btn cf-btn-secondary cf-btn-sm">Copy CNAME</button>
+                </div>
                 <p class="tunnel-detail-p" id="tunnel-status-p">Status</p>
+                <p class="tunnel-detail-p" id="tunnel-config-meta-p">Config</p>
+                <p class="tunnel-detail-p" id="tunnel-created-p">Created</p>
+                <p class="tunnel-detail-p" id="tunnel-active-at-p">Active Since</p>
             </div>
             <div class="tunnel-domains-section">
-                <h3 id="tunnel-domains-title">Loading</h3>
-                <div id="tunnel-domains-div">
-                    <div class="center-div-text tunnel-domain-separator" id="tunnel-domain-separator-div">
-                        <p class="domain-text">Loading...</p>
-                        <p class="domain-text"></p>
-                    </div>
-                </div>
+                <h3 id="tunnel-domains-title">Public Routes</h3>
+                <div id="tunnel-domains-div"></div>
             </div>
         </div>
 
+        <div class="cf-connections-section">
+            <h3 id="tunnel-connections-title" class="cf-subsection-title">Edge Connections</h3>
+            <div id="tunnel-connections-div" class="cf-connections-list"></div>
+        </div>
+
+        <p id="cf-modal-feedback" class="cf-feedback" role="status" aria-live="polite"></p>
+
         <div class="server-overlay-buttons cloudflare-tunnel">
-            <a href="" target="_blank" rel="noopener noreferrer" id="visit-tunnel-link" class="overlay-link-wrap">
-                <button class="server-overlay-button primary-modal-btn" type="button">Visit Site</button>
-            </a>
+            <button type="button" id="cf-modal-manage-routes-btn" class="server-overlay-button primary-modal-btn">Manage Routes</button>
         </div>
     </div>
 
@@ -855,9 +964,10 @@
         <div class="create-server-section" id="create-permenant-tunnel-div" style="display: flex">
             <div class="inputs-section-holder-div column cloudflare-tunnel">
                 <input type="text" id="tunnel-name-input" class="new-server-input cloudflare-input" placeholder="Tunnel Name" autocomplete="off">
-                <input type="text" id="tunnel-port-input" class="new-server-input cloudflare-input" placeholder="Local Port" autocomplete="off">
-                <input type="text" id="tunnel-domain-input" class="new-server-input cloudflare-input" placeholder="Public Domain" autocomplete="off">
+                <input type="text" id="tunnel-port-input" class="new-server-input cloudflare-input" placeholder="Local Port (e.g. 3004)" autocomplete="off">
+                <input type="text" id="tunnel-domain-input" class="new-server-input cloudflare-input" placeholder="Public Domain (e.g. app.bartoszp.dev)" autocomplete="off">
             </div>
+            <p id="new-tunnel-feedback" class="cf-feedback" role="status" aria-live="polite"></p>
             <div class="server-overlay-buttons">
                 <button id="create-tunnel-button" class="server-overlay-button primary-modal-btn" type="button">Create Tunnel</button>
             </div>
