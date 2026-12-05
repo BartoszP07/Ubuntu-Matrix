@@ -400,42 +400,98 @@
             <header class="section-header">
                 <div class="section-header-text">
                     <h1 class="main-titles">Storage</h1>
-                    <p class="section-subtitle">Upload and extract .zip archives to a server directory</p>
+                    <p class="section-subtitle">Browse server directories, manage files, and upload into the selected folder</p>
+                </div>
+                <div class="storage-header-actions">
+                    <label for="storage-root-select" class="storage-sr-only">Storage Root</label>
+                    <select id="storage-root-select" class="storage-select"></select>
+                    <button type="button" id="storage-refresh-btn" class="storage-btn storage-btn-light">Refresh</button>
                 </div>
             </header>
 
-            <div id="upload-files-div">
-                <div class="storage-card">
-                    <div class="storage-field">
-                        <label for="destination-path" class="storage-label">Destination Directory</label>
-                        <input type="text" id="destination-path" placeholder="~/" class="text-input" autocomplete="off">
+            <div class="storage-explorer">
+                <aside class="storage-tree-pane" aria-label="Directory tree">
+                    <div class="storage-tree-header">
+                        <h2 class="storage-pane-title">Directories</h2>
+                        <label class="storage-checkbox-inline" for="storage-show-hidden">
+                            <input type="checkbox" id="storage-show-hidden" class="checkbox-style">
+                            <span>Hidden</span>
+                        </label>
                     </div>
+                    <div id="storage-tree-list" class="storage-tree-list" role="tree"></div>
+                </aside>
 
-                    <div class="storage-dropzone">
-                        <span class="storage-dropzone-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                <polyline points="17 8 12 3 7 8"></polyline>
-                                <line x1="12" y1="3" x2="12" y2="15"></line>
-                            </svg>
-                        </span>
-                        <p class="p-style storage-heading">Upload (.zip) Archive</p>
-                        <p class="p-style" id="file-chosen-txt">Choose a file...</p>
-                    </div>
-
-                    <div id="upload-files-btn-div">
-                        <div class="file-upload-button">
-                            <input class="file-btn hidden-file-input" type="file" id="file-input" accept=".zip">
-                            <label for="file-input" class="file-btn-txt">Browse Files</label>
+                <div class="storage-main-pane">
+                    <div class="storage-toolbar">
+                        <div class="storage-path-row">
+                            <button type="button" id="storage-up-btn" class="storage-btn storage-btn-secondary storage-btn-sm">Up</button>
+                            <nav id="storage-breadcrumbs" class="storage-breadcrumbs" aria-label="Current path"></nav>
                         </div>
 
-                        <button class="file-btn primary-action-btn" id="send-server-btn" type="button">Send to Server</button>
+                        <div class="storage-actions-row">
+                            <input type="search" id="storage-filter-input" class="text-input storage-filter-input" placeholder="Filter files and folders..." autocomplete="off">
+                            <button type="button" id="storage-new-folder-btn" class="storage-btn storage-btn-secondary">New Folder</button>
+                            <button type="button" id="storage-toggle-upload-btn" class="storage-btn storage-btn-primary">Upload Here</button>
+                        </div>
                     </div>
 
-                    <div class="storage-progress-wrap">
-                        <progress class="progress-bar" id="upload-progress" value="0" max="100" style="display: flex;"></progress>
-                        <p class="p-style" id="status-message" role="status" aria-live="polite"></p>
+                    <div id="storage-mkdir-bar" class="storage-mkdir-bar" hidden>
+                        <input type="text" id="storage-mkdir-input" class="text-input storage-mkdir-input" placeholder="New folder name..." autocomplete="off">
+                        <button type="button" id="storage-mkdir-confirm-btn" class="storage-btn storage-btn-primary storage-btn-sm">Create</button>
+                        <button type="button" id="storage-mkdir-cancel-btn" class="storage-btn storage-btn-secondary storage-btn-sm">Cancel</button>
                     </div>
+
+                    <div id="storage-upload-panel" class="storage-card storage-upload-panel" hidden>
+                        <div class="storage-upload-header">
+                            <div>
+                                <h3 class="storage-heading">Upload to <span id="storage-upload-dest-label" class="storage-mono-highlight">~/</span></h3>
+                                <p class="storage-subhint">Select or drag files here. Zip archives can be extracted automatically.</p>
+                            </div>
+                            <label class="storage-checkbox-inline" for="storage-extract-zip">
+                                <input type="checkbox" id="storage-extract-zip" class="checkbox-style" checked>
+                                <span>Auto-extract .zip archives</span>
+                            </label>
+                        </div>
+
+                        <div class="storage-field">
+                            <label for="destination-path" class="storage-label">Destination Path (relative to selected root)</label>
+                            <input type="text" id="destination-path" placeholder="~/" class="text-input" autocomplete="off">
+                        </div>
+
+                        <div id="storage-dropzone" class="storage-dropzone">
+                            <span class="storage-dropzone-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                            </span>
+                            <p class="p-style storage-heading">Drag &amp; drop files or choose from disk</p>
+                            <p class="p-style" id="file-chosen-txt">No files chosen</p>
+                        </div>
+
+                        <div id="upload-files-btn-div">
+                            <div class="file-upload-button">
+                                <input class="file-btn hidden-file-input" type="file" id="file-input" multiple>
+                                <label for="file-input" class="file-btn-txt">Browse Files</label>
+                            </div>
+
+                            <button class="file-btn primary-action-btn" id="send-server-btn" type="button">Upload Files</button>
+                        </div>
+
+                        <div class="storage-progress-wrap">
+                            <progress class="progress-bar" id="upload-progress" value="0" max="100" style="display: flex;"></progress>
+                            <p class="p-style" id="status-message" role="status" aria-live="polite"></p>
+                        </div>
+                    </div>
+
+                    <p id="storage-action-feedback" class="storage-feedback" role="status" aria-live="polite"></p>
+
+                    <div class="storage-list-header">
+                        <span id="storage-counts-text" class="storage-counts-text">Loading...</span>
+                    </div>
+
+                    <div id="storage-entries-list" class="storage-entries-list"></div>
                 </div>
             </div>
         </section>

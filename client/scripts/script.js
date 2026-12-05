@@ -101,11 +101,14 @@ minecraft_button.addEventListener("click", async function(){
 })
 
 // Show the server storage page
-storage_button.addEventListener("click", function(){
+storage_button.addEventListener("click", async function(){
     HideAllSections();
     ShowSection(storage_section);
     current_page = "storage";
     storage_button.classList.add("active");
+    if (typeof InitStorageExplorer === "function") {
+        await InitStorageExplorer();
+    }
 })
 
 // Show the server details page

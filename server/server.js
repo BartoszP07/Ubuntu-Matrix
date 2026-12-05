@@ -5,7 +5,6 @@ const path = require("path");
 const fs = require("fs");
 const sysinfo = require("systeminformation");
 const multer = require("multer");
-const adm_zip = require("adm-zip");
 const cors = require("cors");
 const os = require("os");
 const crypto = require("crypto");
@@ -14,6 +13,7 @@ const ngrok = require("@ngrok/ngrok");
 const defaultMinecraftRouter = require("./minecraft");
 const { createPm2Manager } = require("./pm2-manager");
 const { createCloudflareManager } = require("./cloudflare-manager");
+const { createStorageManager } = require("./storage-manager");
 
 /**
  * Creates the configured Express application without binding a port or connecting to PM2 automatically.
@@ -52,6 +52,10 @@ function createApp(options = {}) {
     fetch: options.fetch,
     spawn: options.spawn,
     getCredentials: options.getCloudflareCredentials,
+  });
+
+  const storageManager = options.storageManager || createStorageManager({
+    roots: options.storageRoots,
   });
 
   // PM2 -------------------------------------------------------------------------------------------------------------------
@@ -451,57 +455,116 @@ app.get("/api/sysinfo", (req, res) => {
     });
   }
 
-// MULTER (file manager) -------------------------------------------------------------------------------------------------
+// MULTER & STORAGE EXPLORER ---------------------------------------------------------------------------------------------
 
-// Set up multer storage system
 const storage = multer.diskStorage({
-  // Set the destination for the file transfer
-  destination: function(req, file, cb){
-    let target_dir = req.query.dest;
-    let final_path;
-    if (target_dir){
-      final_path = path.resolve(os.homedir(), target_dir);
-    }
-    else{
-      final_path = path.resolve(os.homedir());
-    } 
-
-    if (!fs.existsSync(final_path)){
-      fs.mkdirSync(final_path, { recursive: true });
+  destination: function (req, file, cb) {
+    const resolved = storageManager.resolveStoragePath(req.query.root, req.query.dest);
+    if (!resolved.valid) {
+      const err = new Error(resolved.error);
+      err.statusCode = resolved.statusCode || 403;
+      return cb(err);
     }
 
-    cb(null, final_path);
+    try {
+      if (!fs.existsSync(resolved.fullPath)) {
+        fs.mkdirSync(resolved.fullPath, { recursive: true });
+      }
+      cb(null, resolved.fullPath);
+    } catch (mkdirErr) {
+      mkdirErr.statusCode = 500;
+      cb(mkdirErr);
+    }
   },
-  // Set the name of the file
-  filename: function(req, file, cb){
-    cb(null, file.originalname);
-  }
+  filename: function (req, file, cb) {
+    const safeName = path.basename(file.originalname || "upload.bin");
+    cb(null, safeName);
+  },
 });
 
 const upload = multer({ storage: storage });
 
-// Upload file api
-app.post("/api/upload", upload.single("file"), (req, res) => {
-  if (!req.file){
-    return res.status(400).send("No file to upload");
+// Upload files (single or multiple, with optional .zip extraction)
+app.post("/api/upload", upload.any(), (req, res) => {
+  const result = storageManager.processUploadedFiles({
+    rootId: req.query.root,
+    destPath: req.query.dest,
+    files: req.files,
+    extractZip: req.query.extract_zip !== "false",
+  });
+
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ error: result.error });
   }
 
-  const file_path = req.file.path;
-  const dest_folder = req.file.destination;
+  return res.status(200).json(result);
+});
 
-  if (req.file.mimetype == "application/zip" || req.file.originalname.endsWith(".zip")){
-    try{
-      const zip = new adm_zip(file_path);
-      zip.extractAllTo(dest_folder, true);
-      fs.unlinkSync(file_path);
-      return res.json({ message: "Uploaded!" });
-    }
-    catch (err){
-      return res.status(500).json({ error: "Failed to extract zip" });
-    }
+app.get("/api/storage/roots", (req, res) => {
+  const result = storageManager.listRoots();
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/storage/list", (req, res) => {
+  const showHidden = req.query.show_hidden === "true" || req.query.show_hidden === "1";
+  const result = storageManager.listDirectory({
+    rootId: req.query.root,
+    relativePath: req.query.path,
+    showHidden: showHidden,
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/storage/tree", (req, res) => {
+  const showHidden = req.query.show_hidden === "true" || req.query.show_hidden === "1";
+  const result = storageManager.getTreeChildren({
+    rootId: req.query.root,
+    relativePath: req.query.path,
+    showHidden: showHidden,
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/storage/mkdir", (req, res) => {
+  const body = req.body || {};
+  const result = storageManager.createFolder({
+    rootId: body.root !== undefined ? body.root : req.query.root,
+    parentPath: body.parent_path !== undefined ? body.parent_path : req.query.parent_path,
+    name: body.name,
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.post("/api/storage/rename", (req, res) => {
+  const body = req.body || {};
+  const result = storageManager.renameEntry({
+    rootId: body.root !== undefined ? body.root : req.query.root,
+    relativePath: body.path,
+    newName: body.new_name,
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.delete("/api/storage/delete", (req, res) => {
+  const body = req.body || {};
+  const result = storageManager.deleteEntry({
+    rootId: body.root !== undefined ? body.root : req.query.root,
+    relativePath: body.path !== undefined ? body.path : req.query.path,
+  });
+  return res.status(result.statusCode).json(result);
+});
+
+app.get("/api/storage/download", (req, res) => {
+  const result = storageManager.resolveDownloadFile({
+    rootId: req.query.root,
+    relativePath: req.query.path,
+  });
+
+  if (result.statusCode !== 200) {
+    return res.status(result.statusCode).json({ error: result.error });
   }
 
-  res.json({ message: "Transfer complete!", filename: req.file.filename });
+  return res.download(result.fullPath, result.filename);
 });
 
 // Minecraft Servers & playit.gg -----------------------------------------------------------------------------------------
@@ -804,6 +867,9 @@ app.post("/api/send-prompt", (req, res) => {
 });
 
   app.use((err, req, res, next) => {
+    if (err && err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     if (err && typeof err.message === "string" && err.message.startsWith("Access Denied")) {
       return res.status(403).json({ error: err.message });
     }
