@@ -1,10 +1,8 @@
 // Load libraries
-const dotenv = require("dotenv").config();
+require("dotenv").config();
 const express = require("express");
-const pm2 = require("pm2");
 const path = require("path");
 const fs = require("fs");
-const fs_promises = require("fs").promises;
 const sysinfo = require("systeminformation");
 const multer = require("multer");
 const adm_zip = require("adm-zip");
@@ -13,371 +11,214 @@ const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const ngrok = require("@ngrok/ngrok");
-const minecraft_router = require("./minecraft");
+const defaultMinecraftRouter = require("./minecraft");
+const { createPm2Manager } = require("./pm2-manager");
 
-const app = express();
+/**
+ * Creates the configured Express application without binding a port or connecting to PM2 automatically.
+ */
+function createApp(options = {}) {
+  const app = express();
+  const pm2Client = options.pm2 || require("pm2");
+  const baseDir = options.baseDir || os.homedir();
+  const dashboardPort = options.dashboardPort !== undefined ? options.dashboardPort : process.env.SERVER_PORT;
+  const dashboardPid = options.dashboardPid !== undefined ? options.dashboardPid : process.pid;
+  const minecraftRouter = options.minecraftRouter || defaultMinecraftRouter;
 
-// Get the port to use
-const port = process.env.SERVER_PORT;
+  const pm2Manager = options.pm2Manager || createPm2Manager({
+    pm2: pm2Client,
+    baseDir: baseDir,
+    execFile: options.execFile,
+    platform: options.platform,
+    dashboardPort: dashboardPort,
+    dashboardPid: dashboardPid,
+    verifyTimeoutMs: options.verifyTimeoutMs,
+    verifyIntervalMs: options.verifyIntervalMs,
+  });
 
-// Use the static content
-app.use(cors());
-app.use(express.json());
-app.use(express.static(path.join(__dirname, "../client")));
-app.use(express.static(path.join(__dirname, "../client", "scripts")));
-app.use(express.static(path.join(__dirname, "../client", "style")));
+  // Use the static content
+  app.use(cors());
+  app.use(express.json());
+  app.use(express.static(path.join(__dirname, "../client")));
+  app.use(express.static(path.join(__dirname, "../client", "scripts")));
+  app.use(express.static(path.join(__dirname, "../client", "style")));
 
-const active_tunnels = new Map();
-const active_ngrok_tunnels = new Map();
+  const active_tunnels = new Map();
+  const active_ngrok_tunnels = new Map();
 
-// PM2 -------------------------------------------------------------------------------------------------------------------
+  // PM2 -------------------------------------------------------------------------------------------------------------------
 
-// Connect to PM2 globally on startup to prevent connection reset errors
-pm2.connect(function (err) {
-  if (err) {
-    console.error("Critical: Failed to connect to PM2 daemon", err);
-    process.exit(2);
-  }
-});
-
-// Funcion to start pm2 server
-
-function StartPM2(ecosystem_file_path) {
-  try {
-    // Clear the cache so Node doesn't use an old version of the file
-    delete require.cache[require.resolve(ecosystem_file_path)];
-    
-    // Read the ecosystem file into a JavaScript object
-    const ecosystem_config = require(ecosystem_file_path);
-    
-    // Extract the app configuration (the first item in the apps array)
-    const app_config = ecosystem_config.apps[0];
-
-    // Pass the parsed object directly to PM2
-    pm2.start(app_config, { update_env: true }, function(err, apps) {
-        if (err) {
-          console.error("PM2 Start Error:", err);
-          return pm2.disconnect();
-        }
-        console.log(`Server ${app_config.name} started successfully on port ${app_config.env.SERVER_PORT}`);
-    });
-    
-  } catch (err) {
-    console.error("Failed to read ecosystem file or start PM2:", err);
-  }
-}
-
-// Api to get pm2 information
-app.get("/api/get-pm2-data", (req, res) => {
-  pm2.list(function (error, processes) {
-    if (error) {
-      console.log("error");
+  // Api to get pm2 information
+  app.get("/api/get-pm2-data", async (req, res) => {
+    try {
+      const server_stats = await pm2Manager.getPm2Data();
+      return res.status(200).json(server_stats);
+    } catch (error) {
+      console.error("Failed to fetch PM2 data:", error);
       return res.status(500).json({ error: "Failed to fetch PM2 data" });
     }
-
-    const server_stats = processes.map((proc) => {
-      const port =
-        (proc.pm2_env.env && proc.pm2_env.env.SERVER_PORT) ||
-        proc.pm2_env.SERVER_PORT ||
-        "N/A";
-      return {
-        name: proc.name,
-        port: port,
-        status: proc.pm2_env.status,
-        cpu: proc.monit.cpu,
-        memory: proc.monit.memory,
-        uptime: proc.pm2_env.pm_uptime,
-        pm_id: proc.pm_id,
-      };
-    });
-
-    // Chained status and json to ensure headers are sent correctly
-    res.status(200).json(server_stats);
   });
-});
 
-// API to get the data of a single server
-app.get("/api/process/:id", (req, res) => {
-  const id = parseInt(req.params.id);
+  // API to get the data of a single server
+  app.get("/api/process/:id", async (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(rawId)) {
+      return res.status(400).json({ error: "Invalid process ID" });
+    }
 
-  // Using pm2.describe to get the full process details
-  pm2.describe(id, (err, process_description) => {
-    if (err) {
+    const id = Number(rawId);
+    try {
+      const process_description = await pm2Manager.pm2Describe(id);
+      if (!process_description || process_description.length === 0) {
+        return res.status(404).json({ error: "Process not found" });
+      }
+      return res.status(200).json(process_description[0]);
+    } catch (err) {
+      console.error("Failed to fetch process:", err);
       return res.status(500).json({ error: "Failed to fetch process" });
     }
+  });
 
-    // Check if the process actually exists
-    if (!process_description || process_description.length === 0) {
-      return res.status(404).json({ error: "Process not found" });
+  // Stop a server
+  app.post("/api/process/:id/stop", async (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(rawId)) {
+      return res.status(400).json({ error: "Invalid process ID" });
     }
 
-    // Return the raw data
-    res.json(process_description[0]);
-  });
-});
-
-// Stop a server
-app.post("/api/process/:id/stop", (req, res) => {
-  const pm2_id = parseInt(req.params.id);
-  // Use pm2 function to stop the server
-  pm2.stop(pm2_id, (error) => {
-    // Check if there is an error
-    if (error){
-      console.log(error);
+    const pm2_id = Number(rawId);
+    try {
+      await pm2Manager.pm2StopProcess(pm2_id);
+      return res.status(200).json({ ok: true, message: "Process stopped", pm_id: pm2_id });
+    } catch (error) {
+      console.error("Failed to stop process:", error);
+      return res.status(500).json({ error: "Failed to stop process" });
     }
   });
-  res.status(200);
-});
 
-// Restart a server
-app.post("/api/process/:id/restart", (req, res) => {
-  const pm2_id = parseInt(req.params.id);
-  // Use pm2 function to restart the server
-  pm2.restart(pm2_id, (error) => {
-    // Check if there is an error
-    if (error){
-      console.log(error);
+  // Restart a server
+  app.post("/api/process/:id/restart", async (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(rawId)) {
+      return res.status(400).json({ error: "Invalid process ID" });
+    }
+
+    const pm2_id = Number(rawId);
+    try {
+      await pm2Manager.pm2RestartProcess(pm2_id, { updateEnv: true });
+      return res.status(200).json({ ok: true, message: "Process restarted", pm_id: pm2_id });
+    } catch (error) {
+      console.error("Failed to restart process:", error);
+      return res.status(500).json({ error: "Failed to restart process" });
     }
   });
-  res.status(200);
-});
 
-// Delete a server
-app.post("/api/process/:id/delete", (req, res) => {
-  const pm2_id = parseInt(req.params.id);
-  // Use pm2 function to delete a server
-  pm2.delete(pm2_id, (error) => {
-    // Check if there is an error
-    if (error){
-      console.log(error);
+  // Delete a server
+  app.post("/api/process/:id/delete", async (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(rawId)) {
+      return res.status(400).json({ error: "Invalid process ID" });
+    }
+
+    const pm2_id = Number(rawId);
+    try {
+      await pm2Manager.pm2DeleteProcess(pm2_id);
+      return res.status(200).json({ ok: true, message: "Process deleted", pm_id: pm2_id });
+    } catch (error) {
+      console.error("Failed to delete process:", error);
+      return res.status(500).json({ error: "Failed to delete process" });
     }
   });
-  res.status(200);
-});
 
-// Dir validaton
-app.get("/api/validate-server-dir", (req, res) => {
-  const root_folder = req.query.root;
-  const server_path = req.query.server_path;
-  const full_path = path.join(os.homedir(), root_folder, server_path);
-  const root_path = path.join(os.homedir(), root_folder);
-  const ecosystem_path = path.join(os.homedir(), root_folder, "ecosystem.config.js");
-
-  if (fs.existsSync(ecosystem_path)){
-    return res.status(200).json({ message: "ecosystem exists"});
-  }
-  else if (fs.existsSync(full_path)){
-    return res.status(200).json({ message: "valid" });
-  }
-  else if (fs.existsSync(root_path)){
-    return res.status(404).json({ message: "server file not found"});
-  }
-  else{
-    return res.status(404).json({ message: "root folder not found"});
-  }
-  return res.status(500).json({ message: "Something went wrong "});
-});
-
-// Create new server with new ecosystem config
-app.post("/api/create-new-server-config", async (req, res) => {
-  // Get rqeuest variables
-  const root_folder = req.query.root;
-  const server_path = req.query.server_path;
-  const port = req.query.port;
-
-  // Get the path of the file
-  const ecosystem_path = path.join(os.homedir(), root_folder, "ecosystem.config.js");
-  const current_working_directory = path.join(os.homedir(), root_folder);
-
-  
-  
-  // Change port in env file if needed
-  ChangeENVPort(root_folder, port);
-
-  // Write to ecosystem file
-  try{
-    await WriteEcosystem(root_folder, port, current_working_directory, server_path, ecosystem_path);
-  }
-  catch (error){
-    console.log(`Error writing to ecosystem file: ${error}`);
-  }
-
-  try{
-    // Start the server
-    StartPM2(ecosystem_path);
-    res.status(200).json({ message: "Started server" });
-  }
-  catch (error){
-    console.log(error);
-    res.status(500).json({ error: "Failed to write to file" });
-  }
-});
-
-// Create new server with existing ecosystem config
-app.post("/api/create-new-server", async (req, res) => {
-  try{
-    const root_folder = req.query.root;
-    const port = req.query.port;
-    const ecosystem_path = path.join(os.homedir(), root_folder, "ecosystem.config.js");
-
-    // Only change the port if there is a valid value
-    if (port != "-1" || port != -1){
-      try{
-        // Change the port in the env file
-        ChangeENVPort(root_folder, port);
-        // Read from the ecosystem file
-        const config = ReadEcosystem(ecosystem_path);
-        // Update the port in the ecosystem file
-        config.env.SERVER_PORT = String(port);
-        // Convert the object back into a module.exports string
-        const updated_content = `module.exports = ${JSON.stringify(config, null, 2)};`;
-        // Write to file
-        await fs_promises.writeFile(ecosystem_path, updated_content, "utf8");
-      }
-      catch (err){
-        console.log(err);
-      }
-    };
-    // Start the server
-    StartPM2(ecosystem_path);
-    res.status(200).json({ message: "created server" });
-  }
-  catch (err){
-    console.log(err);
-    res.status(500).json({ error: "something went wrong" });
-  }
-});
-
-// Function to change port in env file
-function ChangeENVPort(root_folder, new_port){
-  try{
-    // Check if the root has a .env file
-    const env_path = path.join(os.homedir(), root_folder, ".env");
-    if (fs.existsSync(env_path)){
-      // Read the env file
-      const env_data = fs.readFileSync(env_path, "utf8");
-      // Loop through each file line
-      let lines = env_data.split("\n");
-      for (let i=0; i < lines.length; i++){
-        if (lines[i].startsWith("SERVER_PORT=")){
-          // Check if the server port has changed
-          const current_port = Number(lines[i].split("=")[1]);
-          if (new_port != current_port){
-            // Set the new port
-            lines[i] = `SERVER_PORT=${new_port}`;
-          }
-        } 
-      }
-      let updated_lines = lines.join("\n");
-      // Write to the file
-      fs.writeFileSync(env_path, updated_lines, "utf8")
-      console.log("written new port!");
-    } 
-  }
-  catch (err){
-      console.log(err);
+  // Dir validation
+  app.get("/api/validate-server-dir", async (req, res) => {
+    try {
+      const result = await pm2Manager.validateNewServer({
+        root: req.query.root,
+        serverPath: req.query.server_path,
+        port: req.query.port,
+      });
+      return res.status(result.statusCode).json(result);
+    } catch (error) {
+      console.error("Validation error:", error);
+      return res.status(500).json({ message: "Something went wrong", can_create: false });
     }
-}
+  });
 
-// Function to write to ecosystem file
-async function WriteEcosystem(root_folder, port, current_working_directory, server_path, ecosystem_path){
-  try{
+  // Create new server with new ecosystem config
+  app.post("/api/create-new-server-config", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const root_folder = body.root !== undefined ? body.root : req.query.root;
+      const server_path = body.server_path !== undefined ? body.server_path : req.query.server_path;
+      const port = body.port !== undefined ? body.port : req.query.port;
 
-    // Create template for the file
-    const file_content = `module.exports = {
-      apps: [
-        {
-          name: "${root_folder}",
-          script: "${server_path}",
-          cwd: "${current_working_directory}",
-          env: {
-            NODE_ENV: "production",
-            SERVER_PORT: "${port}",
-          },
-        },
-      ],
-    };
-    `;
-    await fs_promises.writeFile(ecosystem_path, file_content, "utf-8");
-  }
-  catch (err){
-    console.log("Couldn't write to file, " + ecosystem_path + " : " + err);
-  }
-}
+      const result = await pm2Manager.createServerWithNewConfig({
+        root: root_folder,
+        serverPath: server_path,
+        port: port,
+      });
 
-// Function to read the ecosystem as a json obj.
-function ReadEcosystem(ecosystem_path){
-  // Clear the require cache so an outdated version isnt read from memory
-  delete require.cache[require.resolve(ecosystem_path)];
-  
-  // Load the file as a JavaScript object
-  const config = require(ecosystem_path);
-  return config.apps[0];
-}
-
-// Api to get the data from an ecosystem file
-app.get("/api/get-ecosystem-config-data", (req, res) => {
-  try {
-    const file_location = req.query.file_location;
-    
-    if (!file_location) {
-      return res.status(400).json({ error: "Missing file_location parameter" });
+      return res.status(result.statusCode).json(result);
+    } catch (error) {
+      console.error("Create new server config error:", error);
+      return res.status(500).json({ ok: false, error: "Failed to create server" });
     }
+  });
 
-    const file_path = path.join(os.homedir(), file_location, "ecosystem.config.js");
+  // Create new server with existing ecosystem config
+  app.post("/api/create-new-server", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const root_folder = body.root !== undefined ? body.root : req.query.root;
+      const port = body.port !== undefined ? body.port : req.query.port;
 
-    delete require.cache[require.resolve(file_path)];
+      const result = await pm2Manager.createServerWithExistingConfig({
+        root: root_folder,
+        port: port,
+      });
 
-    const ecosystemData = require(file_path);
-
-    const app_config = ecosystemData.apps[0]; 
-    const server_name = app_config.name;
-    const server_port = app_config.env.SERVER_PORT;
-
-    // 5. Send it back to the client
-    return res.status(200).json({ 
-      name: server_name, 
-      port: server_port 
-    });
-
-  } catch (error) {
-
-    console.error("Failed to read ecosystem file:", error.message);
-    
-    if (error.code === 'MODULE_NOT_FOUND') {
-      return res.status(404).json({ error: "Ecosystem file not found at this location." });
+      return res.status(result.statusCode).json(result);
+    } catch (error) {
+      console.error("Create existing server error:", error);
+      return res.status(500).json({ ok: false, error: "Failed to create server" });
     }
-    
-    return res.status(500).json({ error: "Something went wrong while reading the config." });
-  }
-});
+  });
 
-// Api to change the port of an already running server
-app.post("/api/change-server-port", async (req, res) => {
-  const port = req.query.port;
-  const root = req.query.root;
-  const pm_id = req.query.id;
-  const ecosystem_path = path.join(os.homedir(), root, "ecosystem.config.js");
-  try{
-    // Read the current ecosystem config
-    const config = ReadEcosystem(ecosystem_path);
-    console.log(`Got the Ecosystem data: ${config}`);
-    // Get the data from the config
-    const cwd = config.cwd;
-    const server_path = config.script;
-    // Change the port in the .env file
-    ChangeENVPort(root, port);
-    // Write the new port to the ecosystem file
-    await WriteEcosystem(root, port, cwd, server_path, ecosystem_path);
-    // Start the server with the new ecosystem data
-    StartPM2(ecosystem_path);
-    res.status(200).json({ message: "changed port"});
-  }
-  catch (err){
-    console.log("here is error", err);
-    res.status(500).json({ message: err });
-  }
-});
+  // Api to get the data from an ecosystem file
+  app.get("/api/get-ecosystem-config-data", async (req, res) => {
+    try {
+      const result = await pm2Manager.inspectExistingEcosystem({
+        fileLocation: req.query.file_location,
+        overridePort: req.query.override_port,
+      });
+      return res.status(result.statusCode).json(result);
+    } catch (error) {
+      console.error("Failed to read ecosystem file:", error);
+      return res.status(500).json({ error: "Something went wrong while reading the config.", can_create: false });
+    }
+  });
+
+  // Api to change the port of an already running server
+  app.post("/api/change-server-port", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const port = body.port !== undefined ? body.port : req.query.port;
+      const root = body.root !== undefined ? body.root : req.query.root;
+      const pm_id = body.id !== undefined ? body.id : req.query.id;
+
+      const result = await pm2Manager.changeActiveServerPort({
+        pmId: pm_id,
+        port: port,
+        root: root,
+      });
+
+      return res.status(result.statusCode).json(result);
+    } catch (err) {
+      console.error("Error changing server port:", err);
+      return res.status(500).json({ ok: false, error: err.message || "Failed to change port" });
+    }
+  });
 
 // SYSTEM INFORMATION ----------------------------------------------------------------------------------------------------
 
@@ -595,10 +436,12 @@ app.get("/api/sysinfo", (req, res) => {
   res.status(200).json(cached_sysinfo);
 });
 
-// Initialize background workers
-initStaticData().then(() => {
-  pollDynamicData();
-});
+  // Initialize background workers when enabled
+  if (options.enableSysinfo) {
+    initStaticData().then(() => {
+      pollDynamicData();
+    });
+  }
 
 // MULTER (file manager) -------------------------------------------------------------------------------------------------
 
@@ -654,19 +497,7 @@ app.post("/api/upload", upload.single("file"), (req, res) => {
 });
 
 // Minecraft Servers & playit.gg -----------------------------------------------------------------------------------------
-app.use("/api/mc", minecraft_router);
-
-app.use((err, req, res, next) => {
-  if (err.message.startsWith("Access Denied")) {
-    return res.statis(403).json({ error: err.message });
-  }
-  res.status(500).json({ error: err.message });
-});
-
-// Start the server on the given port
-app.listen(port, function () {
-  console.log("Running server on port:", port);
-});
+app.use("/api/mc", minecraftRouter);
 
 // Cloudflare Tunnels ----------------------------------------------------------------------------------------------------
 // Get all cloudflare tunnels
@@ -1032,6 +863,50 @@ app.post("/api/send-prompt", (req, res) => {
     console.error("Failed to start sgpt", err);
     res.status(500).json({ error: "Failed to start sgpt process" });
   });
-
-  
 });
+
+  app.use((err, req, res, next) => {
+    if (err && typeof err.message === "string" && err.message.startsWith("Access Denied")) {
+      return res.status(403).json({ error: err.message });
+    }
+    res.status(500).json({ error: (err && err.message) || "Internal server error" });
+  });
+
+  return app;
+}
+
+/**
+ * Connects to the PM2 daemon, starts sysinfo polling, and begins listening on SERVER_PORT.
+ */
+function startServer(portOverride) {
+  const port = portOverride !== undefined ? portOverride : process.env.SERVER_PORT;
+  const defaultPm2 = require("pm2");
+
+  defaultPm2.connect(function (err) {
+    if (err) {
+      console.error("Critical: Failed to connect to PM2 daemon", err);
+      process.exit(2);
+    }
+  });
+
+  const app = createApp({
+    pm2: defaultPm2,
+    baseDir: os.homedir(),
+    dashboardPort: port,
+    dashboardPid: process.pid,
+    enableSysinfo: true,
+  });
+
+  return app.listen(port, function () {
+    console.log("Running server on port:", port);
+  });
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = {
+  createApp: createApp,
+  startServer: startServer,
+};

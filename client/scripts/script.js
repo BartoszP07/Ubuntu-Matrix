@@ -151,17 +151,25 @@ function FormatUptime(ms) {
     };
 }
 
-function ValidatePort(port, used_ports){
-    let p = String(port);
-    // Check if there is a port
-    if (p.length < 1) { return false; }
-    // Check if its a number
-    if (isNaN(p)) { return false; }
-    // Convert port to a number
-    p = Number(p);
-    if (p < 1001) { return false; }
-    if (p > 65535) { return false; }
-    if (used_ports.includes(p)) { return false; }
+function ValidatePort(port, used_ports) {
+    if (port === undefined || port === null) {
+        return false;
+    }
+
+    const p = String(port).trim();
+    if (!/^\d+$/.test(p)) {
+        return false;
+    }
+
+    const num = Number(p);
+    if (!Number.isInteger(num) || num < 1001 || num > 65535) {
+        return false;
+    }
+
+    if (Array.isArray(used_ports) && used_ports.includes(num)) {
+        return false;
+    }
+
     return true;
 }
 

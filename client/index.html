@@ -705,7 +705,10 @@
             <div class="website-server-info-div">
                 <div class="label-value-container">
                     <p class="pm2-card-port label-text">Port</p>
-                    <p class="pm2-card-port value-text" id="server-overlay-port">2000</p>
+                    <div class="port-value-row">
+                        <p class="pm2-card-port value-text" id="server-overlay-port">2000</p>
+                        <span id="server-overlay-port-source" class="port-source-badge" hidden></span>
+                    </div>
                 </div>
                 <div class="label-value-container">
                     <p class="label-text">Status</p>
@@ -766,6 +769,7 @@
                     <p id="server-file-location-input-info">Server File Location Info</p>
                 </div>
             </div>
+            <ul id="create-ecosystem-checks" class="pm2-checks-list" aria-live="polite" hidden></ul>
         </div>
 
         <div class="create-server-section" id="existing-ecosystem-file-div">
@@ -789,7 +793,10 @@
                 <p id="ecosystem-server-name">Name: --</p>
                 <p id="ecosystem-server-port">Port: --</p>
             </div>
+            <ul id="existing-ecosystem-checks" class="pm2-checks-list" aria-live="polite" hidden></ul>
         </div>
+
+        <p id="new-server-feedback" class="pm2-feedback" role="status" aria-live="polite"></p>
 
         <div class="server-overlay-buttons">
             <button class="server-overlay-button" id="check-new-server-overlay-button" type="button" style="display:none;">Validate</button>

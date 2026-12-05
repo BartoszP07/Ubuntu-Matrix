@@ -1,0 +1,551 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const { Duplex } = require("node:stream");
+const express = require("express");
+
+const { createApp } = require("../server/server");
+const {
+  readFullEcosystem,
+  inspectEnvFile,
+  extractPortFromArgs,
+} = require("../server/pm2-manager");
+
+/**
+ * In-memory fake PM2 + socket table for safe, fast HTTP API tests without touching real PM2.
+ */
+function createFakePm2Env() {
+  const processes = [];
+  const socketsByPid = new Map();
+  let nextPmId = 10;
+  let nextPid = 50000;
+  let disconnectCalled = false;
+  let failNextStart = false;
+  let ignoreEnvPortApps = new Set();
+  let crashOnStartApps = new Set();
+
+  function buildExecFile() {
+    return function fakeExecFile(cmd, args, opts, cb) {
+      if (cmd === "ss") {
+        const lines = ["State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess"];
+        for (const [pid, ports] of socketsByPid.entries()) {
+          for (const port of ports) {
+            lines.push(`LISTEN 0 511 127.0.0.1:${port} 0.0.0.0:* users:(("node",pid=${pid},fd=20))`);
+          }
+        }
+        cb(null, lines.join("\n"));
+        return;
+      }
+      if (cmd === "ps") {
+        const psLines = processes
+          .filter((p) => p.pid > 0)
+          .map((p) => `${p.pid} 1`);
+        cb(null, psLines.join("\n"));
+        return;
+      }
+      if (cmd === "netstat") {
+        const lines = ["  Proto  Local Address          Foreign Address        State           PID"];
+        for (const [pid, ports] of socketsByPid.entries()) {
+          for (const port of ports) {
+            lines.push(`  TCP    127.0.0.1:${port}      0.0.0.0:0              LISTENING       ${pid}`);
+          }
+        }
+        cb(null, lines.join("\n"));
+        return;
+      }
+      cb(null, "");
+    };
+  }
+
+  function applyRunningPort(proc) {
+    if (proc.pid > 0) {
+      socketsByPid.delete(proc.pid);
+    }
+
+    if (crashOnStartApps.has(proc.name)) {
+      proc.pid = 0;
+      proc.pm2_env.status = "errored";
+      return;
+    }
+
+    proc.pid = ++nextPid;
+    proc.pm2_env.status = "online";
+    proc.pm2_env.pm_uptime = Date.now();
+
+    if (ignoreEnvPortApps.has(proc.name)) {
+      socketsByPid.set(proc.pid, [9999]);
+      return;
+    }
+
+    const argPort = extractPortFromArgs(proc.pm2_env.args);
+    const envObj = proc.pm2_env.env || {};
+    const envPort = proc.name === "Library-Public"
+      ? envObj.PUBLIC_PORT
+      : (envObj.SERVER_PORT || envObj.PUBLIC_PORT || null);
+
+    const chosenPort = argPort || (envPort ? Number(envPort) : null);
+    if (chosenPort) {
+      socketsByPid.set(proc.pid, [chosenPort]);
+    }
+  }
+
+  const fakePm2 = {
+    disconnect() {
+      disconnectCalled = true;
+    },
+    list(cb) {
+      cb(null, processes);
+    },
+    describe(idOrName, cb) {
+      const matched = processes.filter((p) =>
+        typeof idOrName === "number" || /^\d+$/.test(String(idOrName))
+          ? p.pm_id === Number(idOrName)
+          : p.name === idOrName
+      );
+      cb(null, matched);
+    },
+    start(appConfig, opts, cb) {
+      if (typeof opts === "function") {
+        cb = opts;
+      }
+      if (failNextStart) {
+        failNextStart = false;
+        cb(new Error("Simulated PM2 start failure"));
+        return;
+      }
+
+      let proc = processes.find((p) => p.name === appConfig.name);
+      if (!proc) {
+        const cwd = appConfig.cwd || process.cwd();
+        const execPath = path.isAbsolute(appConfig.script)
+          ? appConfig.script
+          : path.join(cwd, appConfig.script);
+        proc = {
+          name: appConfig.name,
+          pm_id: nextPmId++,
+          pid: 0,
+          monit: { cpu: 1, memory: 20 * 1024 * 1024 },
+          pm2_env: {
+            status: "launching",
+            pm_cwd: cwd,
+            pm_exec_path: execPath,
+            args: appConfig.args || [],
+            env: Object.assign({}, appConfig.env || {}),
+            pm_uptime: Date.now(),
+          },
+        };
+        processes.push(proc);
+      } else {
+        proc.pm2_env.env = Object.assign({}, proc.pm2_env.env, appConfig.env || {});
+        if (appConfig.args !== undefined) {
+          proc.pm2_env.args = appConfig.args;
+        }
+      }
+
+      applyRunningPort(proc);
+      cb(null, [proc]);
+    },
+    restart(id, opts, cb) {
+      if (typeof opts === "function") {
+        cb = opts;
+        opts = {};
+      }
+      if (failNextStart) {
+        failNextStart = false;
+        cb(new Error("Simulated PM2 restart failure"));
+        return;
+      }
+
+      const proc = processes.find((p) => p.pm_id === Number(id));
+      if (!proc) {
+        cb(new Error("Process not found"));
+        return;
+      }
+
+      if (opts && Array.isArray(opts.args)) {
+        proc.pm2_env.args = opts.args;
+      }
+      if (opts && opts.SERVER_PORT) {
+        proc.pm2_env.env.SERVER_PORT = String(opts.SERVER_PORT);
+      }
+
+      applyRunningPort(proc);
+      cb(null, [proc]);
+    },
+    stop(id, cb) {
+      const proc = processes.find((p) => p.pm_id === Number(id));
+      if (!proc) {
+        cb(new Error("Process not found"));
+        return;
+      }
+      if (proc.pid > 0) {
+        socketsByPid.delete(proc.pid);
+      }
+      proc.pid = 0;
+      proc.pm2_env.status = "stopped";
+      cb(null, [proc]);
+    },
+    delete(id, cb) {
+      const idx = processes.findIndex((p) => p.pm_id === Number(id));
+      if (idx === -1) {
+        cb(new Error("Process not found"));
+        return;
+      }
+      const proc = processes[idx];
+      if (proc.pid > 0) {
+        socketsByPid.delete(proc.pid);
+      }
+      processes.splice(idx, 1);
+      cb(null, []);
+    },
+  };
+
+  return {
+    processes,
+    socketsByPid,
+    fakePm2,
+    execFile: buildExecFile(),
+    wasDisconnectCalled: () => disconnectCalled,
+    setFailNextStart: (val) => {
+      failNextStart = val;
+    },
+    addIgnoreEnvPortApp: (name) => ignoreEnvPortApps.add(name),
+    addCrashOnStartApp: (name) => crashOnStartApps.add(name),
+  };
+}
+
+/**
+ * Dispatches an HTTP request directly into the Express app without opening a TCP socket.
+ */
+function invokeApp(app, method, url, body) {
+  return new Promise((resolve, reject) => {
+    const socket = new Duplex({
+      read() {},
+      write(_chunk, _encoding, cb) {
+        cb();
+      },
+    });
+    socket.remoteAddress = "127.0.0.1";
+
+    const req = new http.IncomingMessage(socket);
+    req.method = method;
+    req.url = url;
+    req.headers = {};
+
+    let rawBody = "";
+    if (body !== undefined) {
+      rawBody = JSON.stringify(body);
+      req.headers["content-type"] = "application/json";
+      req.headers["content-length"] = String(Buffer.byteLength(rawBody));
+    }
+
+    const res = new http.ServerResponse(req);
+    res.assignSocket(socket);
+
+    const chunks = [];
+    const origWrite = res.write.bind(res);
+    const origEnd = res.end.bind(res);
+
+    res.write = function (chunk, encoding, cb) {
+      if (chunk) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+      }
+      return origWrite(chunk, encoding, cb);
+    };
+
+    res.end = function (chunk, encoding, cb) {
+      if (chunk) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+      }
+      const result = origEnd(chunk, encoding, cb);
+      const rawText = Buffer.concat(chunks).toString("utf8");
+      let json = null;
+      try {
+        json = rawText ? JSON.parse(rawText) : null;
+      } catch (_err) {
+        json = null;
+      }
+      resolve({
+        status: res.statusCode,
+        text: rawText,
+        json: async () => json,
+      });
+      return result;
+    };
+
+    app.handle(req, res, (err) => {
+      if (err) {
+        reject(err);
+      }
+    });
+
+    process.nextTick(() => {
+      if (rawBody) {
+        req.push(rawBody);
+      }
+      req.push(null);
+    });
+  });
+}
+
+test("API integration: get-pm2-data, process controls, create new ecosystem, create existing with override, and change-server-port", async (t) => {
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "ubuntu-matrix-api-"));
+  const env = createFakePm2Env();
+
+  // Seed realistic existing processes matching Ubuntu server edge cases
+  const libDir = path.join(baseDir, "Library-Notifications");
+  const libPublicDir = path.join(libDir, "public-app");
+  const autoClipperDir = path.join(baseDir, "auto-clipper");
+  fs.mkdirSync(path.join(libDir, "server"), { recursive: true });
+  fs.mkdirSync(libPublicDir, { recursive: true });
+  fs.mkdirSync(autoClipperDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(libPublicDir, "ecosystem.config.js"),
+    `module.exports = { apps: [{ name: "Library-Public", script: "public-app/server.js", cwd: ${JSON.stringify(libDir)}, env: { NODE_ENV: "production", PUBLIC_PORT: "3004", PRIVATE_PORT: "3001" } }] };`,
+    "utf8"
+  );
+  fs.writeFileSync(path.join(libDir, ".env"), "SERVER_PORT=3001\nPUBLIC_PORT=3004\n", "utf8");
+
+  fs.writeFileSync(
+    path.join(autoClipperDir, "ecosystem.config.js"),
+    `module.exports = { apps: [{ name: "Auto-Clipper", script: ".venv/bin/python", interpreter: "none", args: "-m src.dashboard", cwd: ${JSON.stringify(autoClipperDir)}, kill_timeout: 5000, env: { SERVER_PORT: "3005", WHISPER_DEVICE: "cpu" } }] };`,
+    "utf8"
+  );
+  fs.writeFileSync(path.join(autoClipperDir, ".env"), "SERVER_PORT=3005\n", "utf8");
+
+  env.processes.push(
+    {
+      name: "Library-Public",
+      pm_id: 5,
+      pid: 4150552,
+      monit: { cpu: 0.2, memory: 90 * 1024 * 1024 },
+      pm2_env: {
+        status: "online",
+        pm_cwd: libDir,
+        pm_exec_path: path.join(libPublicDir, "server.js"),
+        env: { PUBLIC_PORT: "3004", PRIVATE_PORT: "3001", SERVER_PORT: "2000" },
+        pm_uptime: Date.now() - 10000,
+      },
+    },
+    {
+      name: "Auto-Clipper",
+      pm_id: 6,
+      pid: 4150559,
+      monit: { cpu: 0, memory: 27 * 1024 * 1024 },
+      pm2_env: {
+        status: "online",
+        pm_cwd: autoClipperDir,
+        pm_exec_path: path.join(autoClipperDir, ".venv/bin/python"),
+        args: "-m src.dashboard",
+        env: { SERVER_PORT: "3005", WHISPER_DEVICE: "cpu" },
+        pm_uptime: Date.now() - 10000,
+      },
+    },
+    {
+      name: "piper-tts",
+      pm_id: 8,
+      pid: 4150566,
+      monit: { cpu: 0, memory: 500 * 1024 * 1024 },
+      pm2_env: {
+        status: "online",
+        pm_cwd: path.join(baseDir, "piper-tts"),
+        pm_exec_path: "/usr/bin/python3",
+        args: ["-m", "piper.http_server", "--host", "127.0.0.1", "--port", "5000"],
+        env: {},
+        pm_uptime: Date.now() - 10000,
+      },
+    }
+  );
+  env.socketsByPid.set(4150552, [3004]);
+  env.socketsByPid.set(4150559, [3005]);
+  env.socketsByPid.set(4150566, [5000]);
+
+  const app = createApp({
+    pm2: env.fakePm2,
+    baseDir: baseDir,
+    execFile: env.execFile,
+    platform: "linux",
+    dashboardPort: 2000,
+    dashboardPid: 999999,
+    verifyTimeoutMs: 600,
+    verifyIntervalMs: 50,
+    enableSysinfo: false,
+    minecraftRouter: express.Router(),
+  });
+
+  t.after(() => {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  });
+
+  // 1. Live port reporting fixes Library-Public (3004, not 2000) and piper-tts (5000, not N/A)
+  const listRes = await invokeApp(app, "GET", "/api/get-pm2-data");
+  assert.equal(listRes.status, 200);
+  const listData = await listRes.json();
+  const libItem = listData.find((p) => p.name === "Library-Public");
+  const piperItem = listData.find((p) => p.name === "piper-tts");
+  assert.equal(libItem.port, "3004");
+  assert.equal(libItem.port_source, "live");
+  assert.equal(piperItem.port, "5000");
+  assert.equal(piperItem.port_source, "live");
+
+  // 2. Process control endpoints return JSON immediately without hanging, and reject invalid IDs
+  const badIdRes = await invokeApp(app, "POST", "/api/process/abc/stop");
+  assert.equal(badIdRes.status, 400);
+
+  const stopRes = await invokeApp(app, "POST", "/api/process/8/stop");
+  assert.equal(stopRes.status, 200);
+  assert.equal((await stopRes.json()).ok, true);
+
+  const restartRes = await invokeApp(app, "POST", "/api/process/8/restart");
+  assert.equal(restartRes.status, 200);
+  assert.equal((await restartRes.json()).ok, true);
+
+  // 3. Create new server with new ecosystem config syncs .env, creates valid { apps: [...] }, starts & verifies
+  const newAppDir = path.join(baseDir, "fresh-app");
+  fs.mkdirSync(path.join(newAppDir, "server"), { recursive: true });
+  fs.writeFileSync(path.join(newAppDir, "server/index.js"), "const p = process.env.SERVER_PORT;\n", "utf8");
+
+  const valRes = await invokeApp(
+    app,
+    "GET",
+    "/api/validate-server-dir?root=fresh-app&server_path=server/index.js&port=3400"
+  );
+  assert.equal(valRes.status, 200);
+  const valJson = await valRes.json();
+  assert.equal(valJson.can_create, true);
+
+  const createNewRes = await invokeApp(app, "POST", "/api/create-new-server-config", {
+    root: "fresh-app",
+    server_path: "server/index.js",
+    port: 3400,
+  });
+  assert.equal(createNewRes.status, 200);
+  const createNewJson = await createNewRes.json();
+  assert.equal(createNewJson.verified, true);
+  assert.equal(createNewJson.actual_port, 3400);
+  assert.equal(inspectEnvFile(newAppDir).value, "3400");
+  const newEco = readFullEcosystem(path.join(newAppDir, "ecosystem.config.js"));
+  assert.equal(newEco.apps[0].env.SERVER_PORT, "3400");
+
+  // 4. Create server from existing ecosystem WITH port override keeps { apps: [...] } and updates .env
+  const existingAppDir = path.join(baseDir, "existing-app");
+  fs.mkdirSync(existingAppDir, { recursive: true });
+  fs.writeFileSync(path.join(existingAppDir, "app.js"), "const p = process.env.SERVER_PORT;\n", "utf8");
+  fs.writeFileSync(
+    path.join(existingAppDir, "ecosystem.config.js"),
+    `module.exports = { apps: [{ name: "existing-app", script: "app.js", cwd: ${JSON.stringify(existingAppDir)}, kill_timeout: 3000, env: { NODE_ENV: "production", SERVER_PORT: "3500", CUSTOM_FLAG: "keep-me" } }] };`,
+    "utf8"
+  );
+  fs.writeFileSync(path.join(existingAppDir, ".env"), "SERVER_PORT=3500\n", "utf8");
+
+  // Reject invalid override without modifying files
+  const badOverrideRes = await invokeApp(app, "POST", "/api/create-new-server", {
+    root: "existing-app",
+    port: "3400", // already in use by fresh-app
+  });
+  assert.equal(badOverrideRes.status, 400);
+  assert.equal(inspectEnvFile(existingAppDir).value, "3500");
+
+  // Valid override updates both ecosystem (preserving apps[] & CUSTOM_FLAG) and .env
+  const goodOverrideRes = await invokeApp(app, "POST", "/api/create-new-server", {
+    root: "existing-app",
+    port: 3555,
+  });
+  assert.equal(goodOverrideRes.status, 200);
+  const goodOverrideJson = await goodOverrideRes.json();
+  assert.equal(goodOverrideJson.verified, true);
+  assert.equal(inspectEnvFile(existingAppDir).value, "3555");
+  const updatedExistingEco = readFullEcosystem(path.join(existingAppDir, "ecosystem.config.js"));
+  assert.equal(updatedExistingEco.apps[0].kill_timeout, 3000);
+  assert.equal(updatedExistingEco.apps[0].env.CUSTOM_FLAG, "keep-me");
+  assert.equal(updatedExistingEco.apps[0].env.SERVER_PORT, "3555");
+
+  // 5. Change port on active Auto-Clipper (name != folder) preserves custom fields and updates .env
+  const changeAutoRes = await invokeApp(app, "POST", "/api/change-server-port", {
+    id: 6,
+    root: "Auto-Clipper",
+    port: 3055,
+  });
+  assert.equal(changeAutoRes.status, 200);
+  const changeAutoJson = await changeAutoRes.json();
+  assert.equal(changeAutoJson.verified, true);
+  assert.equal(inspectEnvFile(autoClipperDir).value, "3055");
+  const autoEcoAfter = readFullEcosystem(path.join(autoClipperDir, "ecosystem.config.js"));
+  assert.equal(autoEcoAfter.apps[0].interpreter, "none");
+  assert.equal(autoEcoAfter.apps[0].env.WHISPER_DEVICE, "cpu");
+  assert.equal(autoEcoAfter.apps[0].env.SERVER_PORT, "3055");
+
+  // 6. Change port on active Library-Public updates nested ecosystem PUBLIC_PORT + root .env
+  const changeLibRes = await invokeApp(app, "POST", "/api/change-server-port", {
+    id: 5,
+    root: "Library-Public",
+    port: 3044,
+  });
+  assert.equal(changeLibRes.status, 200);
+  const changeLibJson = await changeLibRes.json();
+  assert.equal(changeLibJson.verified, true);
+  assert.equal(changeLibJson.port_key, "PUBLIC_PORT");
+  assert.equal(inspectEnvFile(libDir, "PUBLIC_PORT").value, "3044");
+  const libEcoAfter = readFullEcosystem(path.join(libPublicDir, "ecosystem.config.js"));
+  assert.equal(libEcoAfter.apps[0].env.PUBLIC_PORT, "3044");
+
+  // 7. Change port on active piper-tts updates CLI --port args via pm2.restart
+  const changePiperRes = await invokeApp(app, "POST", "/api/change-server-port", {
+    id: 8,
+    root: "piper-tts",
+    port: 5005,
+  });
+  assert.equal(changePiperRes.status, 200);
+  const changePiperJson = await changePiperRes.json();
+  assert.equal(changePiperJson.verified, true);
+  assert.equal(changePiperJson.actual_port, 5005);
+
+  // 8. Rollback on PM2 start failure and never call pm2.disconnect()
+  env.setFailNextStart(true);
+  const rollbackRes = await invokeApp(app, "POST", "/api/change-server-port", {
+    id: 6,
+    root: "Auto-Clipper",
+    port: 3066,
+  });
+  assert.equal(rollbackRes.status, 500);
+  assert.equal(env.wasDisconnectCalled(), false);
+  assert.equal(inspectEnvFile(autoClipperDir).value, "3055");
+  assert.equal(readFullEcosystem(path.join(autoClipperDir, "ecosystem.config.js")).apps[0].env.SERVER_PORT, "3055");
+
+  // 9. App ignoring SERVER_PORT reports verified: false with warning
+  const stubbornDir = path.join(baseDir, "stubborn-app");
+  fs.mkdirSync(stubbornDir, { recursive: true });
+  fs.writeFileSync(path.join(stubbornDir, "server.js"), "app.listen(9999);\n", "utf8");
+  env.addIgnoreEnvPortApp("stubborn-app");
+
+  const stubbornRes = await invokeApp(app, "POST", "/api/create-new-server-config", {
+    root: "stubborn-app",
+    server_path: "server.js",
+    port: 3777,
+  });
+  assert.equal(stubbornRes.status, 200);
+  const stubbornJson = await stubbornRes.json();
+  assert.equal(stubbornJson.verified, false);
+  assert.equal(stubbornJson.actual_port, 9999);
+  assert.match(stubbornJson.warning, /9999 instead of 3777/);
+
+  // 10. App crashing on start returns 500 errored
+  const crashDir = path.join(baseDir, "crash-app");
+  fs.mkdirSync(crashDir, { recursive: true });
+  fs.writeFileSync(path.join(crashDir, "server.js"), "process.exit(1);\n", "utf8");
+  env.addCrashOnStartApp("crash-app");
+
+  const crashRes = await invokeApp(app, "POST", "/api/create-new-server-config", {
+    root: "crash-app",
+    server_path: "server.js",
+    port: 3888,
+  });
+  assert.equal(crashRes.status, 500);
+  const crashJson = await crashRes.json();
+  assert.equal(crashJson.verified, false);
+  assert.match(crashJson.error, /errored/);
+});

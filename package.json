@@ -11,6 +11,7 @@
     "systeminformation": "^5.31.11"
   },
   "scripts": {
-    "start": "node server/server.js"
+    "start": "node server/server.js",
+    "test": "node --test tests/*.test.js"
   }
 }
