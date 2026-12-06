@@ -27,9 +27,16 @@ function createFakePm2Env() {
   let failNextStart = false;
   let ignoreEnvPortApps = new Set();
   let crashOnStartApps = new Set();
+  const gitCalls = [];
+  let gitHandler = (_args, _opts, cb) => cb(null, "Already up to date.\n", "");
 
   function buildExecFile() {
     return function fakeExecFile(cmd, args, opts, cb) {
+      if (cmd === "git") {
+        gitCalls.push({ args, opts });
+        gitHandler(args, opts, cb);
+        return;
+      }
       if (cmd === "ss") {
         const lines = ["State Recv-Q Send-Q Local Address:Port Peer Address:PortProcess"];
         for (const [pid, ports] of socketsByPid.entries()) {
@@ -215,6 +222,10 @@ function createFakePm2Env() {
     },
     addIgnoreEnvPortApp: (name) => ignoreEnvPortApps.add(name),
     addCrashOnStartApp: (name) => crashOnStartApps.add(name),
+    gitCalls,
+    setGitHandler: (fn) => {
+      gitHandler = fn;
+    },
   };
 }
 
@@ -302,7 +313,7 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   const autoClipperDir = path.join(baseDir, "auto-clipper");
   fs.mkdirSync(path.join(libDir, "server"), { recursive: true });
   fs.mkdirSync(libPublicDir, { recursive: true });
-  fs.mkdirSync(autoClipperDir, { recursive: true });
+  fs.mkdirSync(path.join(autoClipperDir, ".git"), { recursive: true });
 
   fs.writeFileSync(
     path.join(libPublicDir, "ecosystem.config.js"),
@@ -387,15 +398,42 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   assert.equal(listRes.status, 200);
   const listData = await listRes.json();
   const libItem = listData.find((p) => p.name === "Library-Public");
+  const autoItem = listData.find((p) => p.name === "Auto-Clipper");
   const piperItem = listData.find((p) => p.name === "piper-tts");
   assert.equal(libItem.port, "3004");
   assert.equal(libItem.port_source, "live");
+  assert.equal(libItem.has_git, false);
+  assert.equal(autoItem.has_git, true);
   assert.equal(piperItem.port, "5000");
   assert.equal(piperItem.port_source, "live");
+  assert.equal(piperItem.has_git, false);
 
   // 2. Process control endpoints return JSON immediately without hanging, and reject invalid IDs
   const badIdRes = await invokeApp(app, "POST", "/api/process/abc/stop");
   assert.equal(badIdRes.status, 400);
+
+  const badGitIdRes = await invokeApp(app, "POST", "/api/process/abc/git-pull");
+  assert.equal(badGitIdRes.status, 400);
+
+  const noGitRes = await invokeApp(app, "POST", "/api/process/5/git-pull");
+  assert.equal(noGitRes.status, 400);
+
+  const gitOkRes = await invokeApp(app, "POST", "/api/process/6/git-pull");
+  assert.equal(gitOkRes.status, 200);
+  const gitOkJson = await gitOkRes.json();
+  assert.equal(gitOkJson.ok, true);
+  assert.equal(gitOkJson.message, "Already up to date.");
+  assert.equal(env.gitCalls.length, 1);
+  assert.equal(env.gitCalls[0].opts.cwd, autoClipperDir);
+
+  env.setGitHandler((_args, _opts, cb) => {
+    cb(new Error("Command failed"), "", "fatal: could not read from remote repository");
+  });
+  const gitErrRes = await invokeApp(app, "POST", "/api/process/6/git-pull");
+  assert.equal(gitErrRes.status, 500);
+  const gitErrJson = await gitErrRes.json();
+  assert.equal(gitErrJson.ok, false);
+  assert.match(gitErrJson.error, /could not read from remote repository/);
 
   const stopRes = await invokeApp(app, "POST", "/api/process/8/stop");
   assert.equal(stopRes.status, 200);

@@ -21,6 +21,7 @@ const server_stop_btn = document.getElementById("stop-edit-server-overlay-button
 const server_start_btn = document.getElementById("start-edit-server-overlay-button");
 const server_restart_btn = document.getElementById("restart-edit-server-overlay-button");
 const server_delete_btn = document.getElementById("delete-edit-server-overlay-button");
+const server_git_pull_btn = document.getElementById("git-pull-edit-server-overlay-button");
 
 // Elements for creating new server
 const new_server_btn = document.getElementById("new-server-button");
@@ -50,6 +51,7 @@ const create_ecosystem_checks = document.getElementById("create-ecosystem-checks
 const existing_ecosystem_checks = document.getElementById("existing-ecosystem-checks");
 const new_server_feedback = document.getElementById("new-server-feedback");
 const server_overlay_port_source = document.getElementById("server-overlay-port-source");
+const git_pull_feedback = document.getElementById("git-pull-feedback");
 
 // Variables
 let current_server = undefined;
@@ -57,6 +59,7 @@ let current_server_id = undefined;
 let ports_in_use = [];
 let allow_create_server = false;
 let edit_server_overlay_open = false;
+let pulling_server_id = null;
 
 const PORT_SOURCE_LABELS = {
     live: "Live",
@@ -261,6 +264,10 @@ function CloseServerOverlay() {
     current_server_id = undefined;
     edit_server_overlay_open = false;
     SetFeedbackMessage(change_port_info_p, "", "");
+    SetFeedbackMessage(git_pull_feedback, "", "");
+    if (server_git_pull_btn) {
+        server_git_pull_btn.hidden = true;
+    }
     ToggleAreaScroll(false);
 }
 
@@ -341,6 +348,13 @@ async function LoadServerOverlayData() {
             server_overlay_port_source.hidden = true;
         }
     }
+
+    if (server_git_pull_btn) {
+        server_git_pull_btn.hidden = !server_data.has_git;
+        const isPullingThis = pulling_server_id === Number(server_data.pm_id);
+        server_git_pull_btn.disabled = isPullingThis;
+        server_git_pull_btn.textContent = isPullingThis ? "Pulling..." : "Git Pull";
+    }
 }
 
 setInterval(function () {
@@ -368,6 +382,51 @@ server_delete_btn.addEventListener("click", async function () {
     await SendServerCommand("delete");
     CloseServerOverlay();
 });
+
+if (server_git_pull_btn) {
+    server_git_pull_btn.addEventListener("click", async function () {
+        const server_data = GetCurrentServerData(current_server_id);
+        if (!server_data || !server_data.has_git || pulling_server_id !== null) {
+            return;
+        }
+
+        const targetId = Number(server_data.pm_id);
+        pulling_server_id = targetId;
+        server_git_pull_btn.disabled = true;
+        server_git_pull_btn.textContent = "Pulling...";
+        SetFeedbackMessage(git_pull_feedback, "Running git pull...", "warning");
+
+        try {
+            const response = await fetch(`/api/process/${targetId}/git-pull`, {
+                method: "POST",
+            });
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (_err) {}
+
+            if (edit_server_overlay_open && Number(current_server_id) === targetId) {
+                if (!response.ok) {
+                    SetFeedbackMessage(git_pull_feedback, data.error || "Git pull failed.", "error");
+                } else {
+                    SetFeedbackMessage(git_pull_feedback, data.message || "Git pull complete.", "success");
+                }
+            }
+        } catch (err) {
+            console.log(err);
+            if (edit_server_overlay_open && Number(current_server_id) === targetId) {
+                SetFeedbackMessage(git_pull_feedback, "Error communicating with server", "error");
+            }
+        } finally {
+            if (pulling_server_id === targetId) {
+                pulling_server_id = null;
+            }
+            if (edit_server_overlay_open) {
+                LoadServerOverlayData();
+            }
+        }
+    });
+}
 
 change_port_button.addEventListener("click", async function () {
     const rawPort = change_port_text.value.trim();

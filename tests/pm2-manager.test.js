@@ -19,6 +19,8 @@ const {
   writeNewEcosystem,
   updateEcosystemPort,
   findProcessEcosystem,
+  resolveProcessDir,
+  hasGitRepo,
   resolveProcessPort,
   createPm2Manager,
 } = require("../server/pm2-manager");
@@ -445,6 +447,117 @@ test("validateNewServer and inspectExistingEcosystem enforce SERVER_PORT presenc
     });
     assert.equal(invalidOverride.can_create, false);
     assert.equal(invalidOverride.checks.some((c) => c.id === "override" && c.level === "error"), true);
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  }
+});
+
+test("hasGitRepo and resolveProcessDir detect git directories and worktree files", () => {
+  const base = makeTempDir();
+  try {
+    const dirWithGitDir = path.join(base, "repo-dir");
+    const dirWithGitFile = path.join(base, "worktree-dir");
+    const plainDir = path.join(base, "plain-dir");
+    fs.mkdirSync(path.join(dirWithGitDir, ".git"), { recursive: true });
+    fs.mkdirSync(dirWithGitFile, { recursive: true });
+    fs.writeFileSync(path.join(dirWithGitFile, ".git"), "gitdir: ../repo/.git/worktrees/wt\n", "utf8");
+    fs.mkdirSync(plainDir, { recursive: true });
+
+    assert.equal(hasGitRepo(dirWithGitDir), true);
+    assert.equal(hasGitRepo(dirWithGitFile), true);
+    assert.equal(hasGitRepo(plainDir), false);
+    assert.equal(hasGitRepo(path.join(base, "missing")), false);
+    assert.equal(hasGitRepo(null), false);
+
+    assert.equal(
+      resolveProcessDir({ pm2_env: { pm_cwd: dirWithGitDir } }, { envDir: plainDir }),
+      dirWithGitDir
+    );
+    assert.equal(
+      resolveProcessDir({ pm2_env: { pm_cwd: "" } }, { envDir: plainDir }),
+      plainDir
+    );
+    assert.equal(resolveProcessDir({ pm2_env: {} }, null), null);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("gitPullProcess validates process, checks .git, runs git pull, and handles errors/timeouts", async () => {
+  const baseDir = makeTempDir();
+  try {
+    const repoDir = path.join(baseDir, "git-app");
+    const plainDir = path.join(baseDir, "plain-app");
+    fs.mkdirSync(path.join(repoDir, ".git"), { recursive: true });
+    fs.mkdirSync(plainDir, { recursive: true });
+
+    const procs = [
+      { name: "git-app", pm_id: 1, pm2_env: { pm_cwd: repoDir } },
+      { name: "plain-app", pm_id: 2, pm2_env: { pm_cwd: plainDir } },
+    ];
+
+    let gitBehavior = "ok";
+    const gitCalls = [];
+
+    const manager = createPm2Manager({
+      baseDir: baseDir,
+      pm2: {
+        list: (cb) => cb(null, procs),
+        describe: (id, cb) => cb(null, procs.filter((p) => p.pm_id === Number(id))),
+      },
+      execFile: (cmd, args, opts, cb) => {
+        if (cmd === "git") {
+          gitCalls.push({ cmd, args, opts });
+          if (gitBehavior === "error") {
+            const err = new Error("Command failed");
+            cb(err, "", "fatal: not a git repository");
+            return;
+          }
+          if (gitBehavior === "timeout") {
+            const err = new Error("Timed out");
+            err.killed = true;
+            err.signal = "SIGTERM";
+            cb(err, "", "");
+            return;
+          }
+          cb(null, "Already up to date.\n", "");
+          return;
+        }
+        cb(null, "");
+      },
+    });
+
+    const badId = await manager.gitPullProcess("abc");
+    assert.equal(badId.statusCode, 400);
+
+    const missingProc = await manager.gitPullProcess(99);
+    assert.equal(missingProc.statusCode, 404);
+
+    const noGit = await manager.gitPullProcess(2);
+    assert.equal(noGit.statusCode, 400);
+    assert.equal(gitCalls.length, 0);
+
+    const okRes = await manager.gitPullProcess(1);
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.message, "Already up to date.");
+    assert.equal(gitCalls.length, 1);
+    assert.equal(gitCalls[0].cmd, "git");
+    assert.deepEqual(gitCalls[0].args, ["pull"]);
+    assert.equal(gitCalls[0].opts.cwd, repoDir);
+    assert.equal(gitCalls[0].opts.env.GIT_TERMINAL_PROMPT, "0");
+
+    gitBehavior = "error";
+    const errRes = await manager.gitPullProcess(1);
+    assert.equal(errRes.statusCode, 500);
+    assert.equal(errRes.ok, false);
+    assert.match(errRes.error, /not a git repository/);
+
+    gitBehavior = "timeout";
+    const timeoutRes = await manager.gitPullProcess(1);
+    assert.equal(timeoutRes.statusCode, 500);
+    assert.equal(timeoutRes.ok, false);
+    assert.match(timeoutRes.error, /timed out/i);
   } finally {
     fs.rmSync(baseDir, { recursive: true, force: true });
   }

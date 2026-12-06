@@ -160,6 +160,23 @@ function createApp(options = {}) {
     }
   });
 
+  // Run git pull in a server's working directory
+  app.post("/api/process/:id/git-pull", async (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(rawId)) {
+      return res.status(400).json({ error: "Invalid process ID" });
+    }
+
+    const pm2_id = Number(rawId);
+    try {
+      const result = await pm2Manager.gitPullProcess(pm2_id);
+      return res.status(result.statusCode).json(result);
+    } catch (error) {
+      console.error("Failed to run git pull:", error);
+      return res.status(500).json({ ok: false, error: "Failed to run git pull" });
+    }
+  });
+
   // Dir validation
   app.get("/api/validate-server-dir", async (req, res) => {
     try {

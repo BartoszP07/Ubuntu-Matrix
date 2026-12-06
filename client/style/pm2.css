@@ -465,6 +465,19 @@
     transform: none;
 }
 
+.server-overlay-button[hidden] {
+    display: none;
+}
+
+#git-pull-edit-server-overlay-button {
+    margin-right: auto;
+}
+
+#git-pull-feedback {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 /* Modal Buttons */
 .server-overlay-buttons {
     display: flex;
@@ -682,6 +695,10 @@
 
     .server-overlay-buttons .server-overlay-button {
         flex: 1 1 auto;
+    }
+
+    #git-pull-edit-server-overlay-button {
+        margin-right: 0;
     }
 }
 

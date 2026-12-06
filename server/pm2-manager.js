@@ -821,6 +821,34 @@ function findProcessEcosystem(proc, baseDir, fallbackRoot) {
 }
 
 /**
+ * Resolves the working directory for a PM2 process from pm_cwd or its matched ecosystem config.
+ */
+function resolveProcessDir(proc, ecoMatch) {
+  const pm2Env = (proc && proc.pm2_env) || {};
+  if (typeof pm2Env.pm_cwd === "string" && pm2Env.pm_cwd.trim()) {
+    return pm2Env.pm_cwd.trim();
+  }
+  if (ecoMatch && typeof ecoMatch.envDir === "string" && ecoMatch.envDir.trim()) {
+    return ecoMatch.envDir.trim();
+  }
+  return null;
+}
+
+/**
+ * Checks whether a directory directly contains a .git folder or worktree file.
+ */
+function hasGitRepo(dirPath) {
+  if (typeof dirPath !== "string" || !dirPath.trim()) {
+    return false;
+  }
+  try {
+    return fs.existsSync(path.join(dirPath.trim(), ".git"));
+  } catch (_err) {
+    return false;
+  }
+}
+
+/**
  * Checks whether an entry script references SERVER_PORT or other port env keys.
  */
 function inspectServerScriptForPort(scriptFullPath, expectedKey) {
@@ -1187,6 +1215,7 @@ function createPm2Manager(deps) {
     return processes.map(function (proc) {
       const pm2Env = proc.pm2_env || {};
       const ecoMatch = findProcessEcosystem(proc, baseDir);
+      const processDir = resolveProcessDir(proc, ecoMatch);
       const resolved = resolveProcessPort(proc, livePortInfo, {
         baseDir: baseDir,
         dashboardPort: dashboardPort,
@@ -1202,6 +1231,7 @@ function createPm2Manager(deps) {
         port_source: resolved.port_source,
         port_env_key: resolved.port_env_key,
         cwd: pm2Env.pm_cwd || null,
+        has_git: hasGitRepo(processDir),
         can_change_port: configMode !== "none",
         port_config_mode: configMode,
         status: pm2Env.status,
@@ -2320,6 +2350,79 @@ function createPm2Manager(deps) {
     };
   }
 
+  async function gitPullProcess(rawId) {
+    if (rawId === undefined || rawId === null || !/^\d+$/.test(String(rawId).trim())) {
+      return { statusCode: 400, ok: false, error: "Invalid process ID" };
+    }
+
+    const pmId = Number(rawId);
+    const descList = await pm2Describe(pmId);
+    const proc = descList[0];
+    if (!proc) {
+      return { statusCode: 404, ok: false, error: "Process not found" };
+    }
+
+    const ecoMatch = findProcessEcosystem(proc, baseDir);
+    const processDir = resolveProcessDir(proc, ecoMatch);
+    if (!hasGitRepo(processDir)) {
+      return {
+        statusCode: 400,
+        ok: false,
+        error: "No git repository found in this server folder.",
+      };
+    }
+
+    return new Promise(function (resolve) {
+      try {
+        execFileFn(
+          "git",
+          ["pull"],
+          {
+            cwd: processDir,
+            timeout: 30000,
+            env: Object.assign({}, process.env, { GIT_TERMINAL_PROMPT: "0" }),
+          },
+          function (err, stdout, stderr) {
+            const outText = typeof stdout === "string" ? stdout.trim() : "";
+            const errText = typeof stderr === "string" ? stderr.trim() : "";
+            const combined = [outText, errText].filter(Boolean).join("\n");
+
+            if (err) {
+              const message =
+                err.killed || err.signal === "SIGTERM"
+                  ? "git pull timed out after 30s"
+                  : errText || outText || err.message || "git pull failed";
+              resolve({
+                statusCode: 500,
+                ok: false,
+                pm_id: pmId,
+                error: message,
+                output: combined,
+              });
+              return;
+            }
+
+            resolve({
+              statusCode: 200,
+              ok: true,
+              pm_id: pmId,
+              message: outText || errText || "Git pull complete.",
+              output: combined,
+            });
+          }
+        );
+      } catch (err) {
+        resolve({
+          statusCode: 500,
+          ok: false,
+          pm_id: pmId,
+          error: err.message || "git pull failed",
+          output: "",
+        });
+      }
+    });
+  }
+
   return {
     collectLivePortMap: collectLivePortMap,
     pm2List: pm2List,
@@ -2336,6 +2439,7 @@ function createPm2Manager(deps) {
     createServerWithNewConfig: createServerWithNewConfig,
     createServerWithExistingConfig: createServerWithExistingConfig,
     changeActiveServerPort: changeActiveServerPort,
+    gitPullProcess: gitPullProcess,
   };
 }
 
@@ -2358,6 +2462,8 @@ module.exports = {
   writeNewEcosystem: writeNewEcosystem,
   updateEcosystemPort: updateEcosystemPort,
   findProcessEcosystem: findProcessEcosystem,
+  resolveProcessDir: resolveProcessDir,
+  hasGitRepo: hasGitRepo,
   inspectServerScriptForPort: inspectServerScriptForPort,
   pickEnvPort: pickEnvPort,
   resolveProcessPort: resolveProcessPort,
