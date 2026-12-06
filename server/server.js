@@ -38,6 +38,8 @@ function createApp(options = {}) {
     healthIntervalMs: options.llamaHealthIntervalMs,
     configPath: options.llamaConfigPath,
     defaultModel: options.llamaDefaultModel,
+    execCommand: options.llamaExecCommand,
+    toolTimeoutMs: options.llamaToolTimeoutMs,
     fetch: options.fetch,
     spawn: options.spawn,
   });

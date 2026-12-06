@@ -614,6 +614,8 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   let spawnMode = "ok";
   let healthCalls = 0;
   let chatRequests = [];
+  let execCalls = [];
+  let chatMode = "echo";
 
   const fakeSpawn = (cmd, args) => {
     const proc = new EventEmitter();
@@ -662,11 +664,67 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
     if (url.endsWith("/v1/chat/completions")) {
       const payload = JSON.parse(init.body);
       chatRequests.push(payload);
+      const lastMsg = payload.messages[payload.messages.length - 1];
+
+      if (chatMode === "tool" && lastMsg.role === "user") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: "",
+                  tool_calls: [
+                    {
+                      id: "call_df_1",
+                      type: "function",
+                      function: {
+                        name: "run_shell_command",
+                        arguments: JSON.stringify({ command: "df -h /mnt/hdd" }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+
+      if (chatMode === "bad-tool-args" && lastMsg.role === "user") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: "",
+                  tool_calls: [
+                    {
+                      id: "call_bad_1",
+                      type: "function",
+                      function: {
+                        name: "run_shell_command",
+                        arguments: "{not-json",
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+
       return {
         ok: true,
         status: 200,
         json: async () => ({
-          choices: [{ message: { content: `Reply to: ${payload.messages[payload.messages.length - 1].content}` } }],
+          choices: [{ message: { content: `Reply to: ${lastMsg.content}` } }],
         }),
       };
     }
@@ -688,6 +746,10 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
     llamaStartTimeoutMs: 2000,
     llamaIdleTimeoutMs: 80,
     llamaHealthIntervalMs: 10,
+    llamaExecCommand: async (command) => {
+      execCalls.push(command);
+      return "/dev/sda1  466G  150G  316G  33% /mnt/hdd";
+    },
     fetch: fakeFetch,
     spawn: fakeSpawn,
   });
@@ -784,6 +846,7 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
     "8099",
     "-c",
     "8192",
+    "--jinja",
     "--mmproj",
     path.join(qwenDir, "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"),
   ]);
@@ -797,6 +860,33 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   assert.equal(secondRes.status, 200);
   assert.equal(spawnCalls.length, 1);
   assert.equal(chatRequests[1].messages.length, 4); // system + user1 + assistant1 + user2
+
+  // 4b. Tool calling executes run_shell_command and feeds result back to llama-server
+  chatMode = "tool";
+  const toolRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "Check HDD free space",
+    model: "qwen4-35b-a3b-abliterated",
+    session_id: "matrix_tool",
+  });
+  assert.equal(toolRes.status, 200);
+  assert.deepEqual(execCalls, ["df -h /mnt/hdd"]);
+  const lastToolReq = chatRequests[chatRequests.length - 1];
+  const toolMsg = lastToolReq.messages.find((m) => m.role === "tool");
+  assert.equal(toolMsg.tool_call_id, "call_df_1");
+  assert.match(toolMsg.content, /316G.*\/mnt\/hdd/);
+  assert.match((await toolRes.json()).message, /316G/);
+
+  // 4c. Malformed tool arguments return an error string to the model instead of crashing
+  chatMode = "bad-tool-args";
+  const badToolRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "Trigger malformed args",
+    model: "qwen4-35b-a3b-abliterated",
+    session_id: "matrix_tool",
+  });
+  assert.equal(badToolRes.status, 200);
+  assert.equal(execCalls.length, 1);
+  assert.match((await badToolRes.json()).message, /Invalid JSON arguments/);
+  chatMode = "echo";
 
   // 5. Switching models stops previous llama-server and spawns new shard 00001
   const switchRes = await invokeApp(app, "POST", "/api/send-prompt", {

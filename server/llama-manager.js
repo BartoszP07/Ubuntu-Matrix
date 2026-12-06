@@ -1,12 +1,36 @@
 const fs = require("fs");
 const path = require("path");
-const { spawn } = require("child_process");
+const { spawn, exec } = require("child_process");
 
 const SYSTEM_PROMPT = {
   role: "system",
   content:
-    "You are Matrix Helper, a concise, accurate assistant running locally on an Ubuntu server dashboard (Ubuntu Matrix). Give clear, practical answers.",
+    "You are Matrix Helper, a concise, accurate assistant running locally on an Ubuntu server dashboard (Ubuntu Matrix). When asked about live server state (storage, /mnt/hdd, memory, CPU, PM2, Docker, tunnels, logs, or files), call run_shell_command to check the actual system instead of telling the user to run commands manually.",
 };
+
+const HELPER_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "run_shell_command",
+      description:
+        "Run a non-interactive shell command on the Ubuntu server to inspect live state (e.g. df -h, free -h, pm2 list, docker ps, tail -n 50). Never run interactive commands like top or tail -f.",
+      parameters: {
+        type: "object",
+        properties: {
+          command: {
+            type: "string",
+            description: "The shell command to execute on the server.",
+          },
+        },
+        required: ["command"],
+      },
+    },
+  },
+];
+
+const MAX_TOOL_ROUNDS = 5;
+const MAX_TOOL_OUTPUT_CHARS = 6000;
 
 const SHARD_PATTERN = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i;
 const QUANT_PATTERN = /(?:^|[-_.])((?:I?Q\d+(?:_[A-Z0-9]+)*)|(?:B?F16))(?=[-_.]|\.gguf$)/i;
@@ -197,6 +221,34 @@ function createLlamaManager(options = {}) {
   const configPath =
     options.configPath || path.join(__dirname, "../data/helper-config.json");
   const envDefaultModel = options.defaultModel || process.env.LLAMA_DEFAULT_MODEL || null;
+  const toolTimeoutMs =
+    options.toolTimeoutMs !== undefined
+      ? Number(options.toolTimeoutMs)
+      : Number(process.env.LLAMA_TOOL_TIMEOUT_MS) || 15000;
+
+  function defaultExecCommand(command) {
+    return new Promise((resolve) => {
+      exec(command, { timeout: toolTimeoutMs, maxBuffer: 256 * 1024 }, (err, stdout, stderr) => {
+        const combined = [stdout, stderr].filter(Boolean).join("\n").trim();
+        let output = combined;
+        if (err) {
+          const exitInfo = err.killed
+            ? `Command timed out after ${toolTimeoutMs}ms.`
+            : `Exit code ${err.code !== undefined ? err.code : 1}: ${err.message}`;
+          output = combined ? `${combined}\n[${exitInfo}]` : `[${exitInfo}]`;
+        }
+        if (!output) {
+          output = "(no output)";
+        }
+        if (output.length > MAX_TOOL_OUTPUT_CHARS) {
+          output = output.slice(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
+        }
+        resolve(output);
+      });
+    });
+  }
+
+  const execCommand = options.execCommand || defaultExecCommand;
 
   let activeProcess = null;
   let activeModelName = null;
@@ -280,6 +332,7 @@ function createLlamaManager(options = {}) {
       String(port),
       "-c",
       String(contextSize),
+      "--jinja",
     ];
     if (threads) {
       args.push("-t", String(threads));
@@ -523,46 +576,132 @@ function createLlamaManager(options = {}) {
       await loadAttempt;
 
       const history = getSessionHistory(cleanSessionId);
-      const messages = [SYSTEM_PROMPT, ...history, { role: "user", content: cleanPrompt }];
+      const workingMessages = [SYSTEM_PROMPT, ...history, { role: "user", content: cleanPrompt }];
+      let finalContent = "";
+      let toolsEnabled = true;
 
-      const response = await fetchFn(`http://127.0.0.1:${port}/v1/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+        const allowTools = toolsEnabled && round < MAX_TOOL_ROUNDS;
+        const reqBody = {
           model: model.name,
-          messages,
-        }),
-      });
+          messages: workingMessages,
+        };
+        if (allowTools) {
+          reqBody.tools = HELPER_TOOLS;
+          reqBody.tool_choice = "auto";
+        }
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const errMsg =
-          (data && data.error && (data.error.message || data.error)) ||
-          `llama-server returned status ${response.status}`;
-        return { ok: false, statusCode: 500, error: String(errMsg) };
+        let response = await fetchFn(`http://127.0.0.1:${port}/v1/chat/completions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(reqBody),
+        });
+
+        // Fall back without tools if the model's template rejects tool schemas
+        if (response.status === 400 && allowTools && round === 0) {
+          toolsEnabled = false;
+          response = await fetchFn(`http://127.0.0.1:${port}/v1/chat/completions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: model.name,
+              messages: workingMessages,
+            }),
+          });
+        }
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const errMsg =
+            (data && data.error && (data.error.message || data.error)) ||
+            `llama-server returned status ${response.status}`;
+          return { ok: false, statusCode: 500, error: String(errMsg) };
+        }
+
+        const msgObj =
+          data &&
+          Array.isArray(data.choices) &&
+          data.choices[0] &&
+          data.choices[0].message
+            ? data.choices[0].message
+            : {};
+
+        const toolCalls = Array.isArray(msgObj.tool_calls) ? msgObj.tool_calls : [];
+        if (allowTools && toolCalls.length > 0) {
+          workingMessages.push({
+            role: "assistant",
+            content: typeof msgObj.content === "string" ? msgObj.content : "",
+            tool_calls: toolCalls,
+          });
+
+          for (let idx = 0; idx < toolCalls.length; idx += 1) {
+            const call = toolCalls[idx] || {};
+            const fn = call.function || {};
+            const toolCallId = call.id || `call_${round}_${idx}`;
+            const fnName = fn.name || "run_shell_command";
+
+            let toolOutput;
+            if (fnName !== "run_shell_command") {
+              toolOutput = `Error: Unsupported tool "${fnName}".`;
+            } else {
+              let parsedArgs = null;
+              let argError = null;
+              if (fn.arguments && typeof fn.arguments === "object") {
+                parsedArgs = fn.arguments;
+              } else if (typeof fn.arguments === "string") {
+                try {
+                  parsedArgs = JSON.parse(fn.arguments);
+                } catch (_err) {
+                  argError = "Error: Invalid JSON arguments for run_shell_command.";
+                }
+              } else {
+                argError = "Error: Missing arguments for run_shell_command.";
+              }
+
+              const cmd =
+                parsedArgs && typeof parsedArgs.command === "string"
+                  ? parsedArgs.command.trim()
+                  : "";
+              if (argError) {
+                toolOutput = argError;
+              } else if (!cmd) {
+                toolOutput = "Error: Empty command for run_shell_command.";
+              } else {
+                try {
+                  const resOut = await execCommand(cmd);
+                  toolOutput = typeof resOut === "string" && resOut ? resOut : "(no output)";
+                } catch (execErr) {
+                  toolOutput = `Error running command: ${execErr.message || execErr}`;
+                }
+              }
+            }
+
+            workingMessages.push({
+              role: "tool",
+              tool_call_id: toolCallId,
+              name: fnName,
+              content: toolOutput,
+            });
+          }
+          continue;
+        }
+
+        finalContent =
+          typeof msgObj.content === "string" && msgObj.content.trim()
+            ? msgObj.content.trim()
+            : typeof msgObj.reasoning_content === "string"
+              ? msgObj.reasoning_content.trim()
+              : "";
+        break;
       }
 
-      const msgObj =
-        data &&
-        Array.isArray(data.choices) &&
-        data.choices[0] &&
-        data.choices[0].message
-          ? data.choices[0].message
-          : {};
-      const content =
-        typeof msgObj.content === "string" && msgObj.content.trim()
-          ? msgObj.content.trim()
-          : typeof msgObj.reasoning_content === "string"
-            ? msgObj.reasoning_content.trim()
-            : "";
-
       history.push({ role: "user", content: cleanPrompt });
-      history.push({ role: "assistant", content });
+      history.push({ role: "assistant", content: finalContent });
       if (history.length > 40) {
         history.splice(0, history.length - 40);
       }
 
-      return { ok: true, statusCode: 200, message: content, model: model.name };
+      return { ok: true, statusCode: 200, message: finalContent, model: model.name };
     } catch (err) {
       console.error("llama-server prompt error:", err);
       return { ok: false, statusCode: 500, error: err.message || "llama-server failed" };
