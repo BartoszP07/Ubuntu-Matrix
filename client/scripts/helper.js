@@ -43,12 +43,31 @@ function formatModelSize(bytes) {
 
 function buildModelTag(model) {
     const parts = [];
+    if (model.kind === "image") {
+        parts.push("Image");
+        if (model.architecture) parts.push(model.architecture);
+        const sizeText = formatModelSize(model.size);
+        if (sizeText) parts.push(sizeText);
+        if (model.active) parts.push("Generating");
+        return parts.join(" • ");
+    }
     if (model.quantization_level) parts.push(model.quantization_level);
     const sizeText = formatModelSize(model.size);
     if (sizeText) parts.push(sizeText);
     if (model.name === defaultAiModel) parts.push("Default");
     if (model.active) parts.push("Loaded");
     return parts.length > 0 ? parts.join(" • ") : "Local • GGUF";
+}
+
+function getModelMeta(modelName) {
+    return loadedModels.find(function (m) {
+        return m.name === modelName;
+    }) || null;
+}
+
+function isImageModelSelected() {
+    const meta = getModelMeta(currentAiModel);
+    return Boolean(meta && meta.kind === "image");
 }
 
 function updateDefaultFooterButton(errorText) {
@@ -75,6 +94,12 @@ function updateDefaultFooterButton(errorText) {
     }
 
     if (!defaultAiModel) {
+        if (isImageModelSelected()) {
+            selectDefaultModelBtn.disabled = true;
+            selectDefaultModelBtn.classList.remove("is-default-active");
+            defaultModelFooterLabel.textContent = "Default applies to text models";
+            return;
+        }
         selectDefaultModelBtn.disabled = false;
         selectDefaultModelBtn.classList.remove("is-default-active");
         defaultModelFooterLabel.textContent = "Set as default";
@@ -153,26 +178,30 @@ function renderModelOptions() {
             closeModelDropdown();
         });
 
-        const isDefault = model.name === defaultAiModel;
-        const starBtn = document.createElement("button");
-        starBtn.type = "button";
-        starBtn.className = isDefault ? "model-star-btn is-default" : "model-star-btn";
-        starBtn.disabled = isSavingDefault;
-        starBtn.setAttribute("aria-pressed", String(isDefault));
-        starBtn.setAttribute(
-            "aria-label",
-            isDefault ? `Default model: ${model.name}` : `Set ${model.name} as default model`
-        );
-        starBtn.title = isDefault ? `Default model: ${model.name}` : `Set ${model.name} as default`;
-        starBtn.appendChild(createStarSvg());
-
-        starBtn.addEventListener("click", function (e) {
-            e.stopPropagation();
-            setDefaultModel(model.name);
-        });
-
+        const isImage = model.kind === "image";
+        const isDefault = !isImage && model.name === defaultAiModel;
         row.appendChild(btn);
-        row.appendChild(starBtn);
+
+        if (!isImage) {
+            const starBtn = document.createElement("button");
+            starBtn.type = "button";
+            starBtn.className = isDefault ? "model-star-btn is-default" : "model-star-btn";
+            starBtn.disabled = isSavingDefault;
+            starBtn.setAttribute("aria-pressed", String(isDefault));
+            starBtn.setAttribute(
+                "aria-label",
+                isDefault ? `Default model: ${model.name}` : `Set ${model.name} as default model`
+            );
+            starBtn.title = isDefault ? `Default model: ${model.name}` : `Set ${model.name} as default`;
+            starBtn.appendChild(createStarSvg());
+
+            starBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                setDefaultModel(model.name);
+            });
+
+            row.appendChild(starBtn);
+        }
         modelOptionsList.appendChild(row);
     });
 }
@@ -233,6 +262,7 @@ function selectModel(modelName) {
         });
     }
     updateDefaultFooterButton();
+    syncComposerForModel();
     updateSendButtonState();
 }
 
@@ -255,6 +285,7 @@ function renderModelEmptyState(message, labelText) {
         modelOptionsList.appendChild(emptyEl);
     }
     updateDefaultFooterButton();
+    syncComposerForModel();
     updateSendButtonState();
 }
 
@@ -379,12 +410,37 @@ const tokenUsageDetail = document.getElementById("token-usage-detail");
 const tokenUsageBar = document.querySelector(".token-usage-bar");
 const thinkingToggleBtn = document.getElementById("thinking-toggle-btn");
 const thinkingToggleLabel = document.getElementById("thinking-toggle-label");
+const imageSizeSelect = document.getElementById("image-size-select");
+const toggleGalleryBtn = document.getElementById("toggle-gallery-btn");
+const galleryCountBadge = document.getElementById("gallery-count-badge");
+const helperGalleryPanel = document.getElementById("helper-gallery-panel");
+const closeGalleryBtn = document.getElementById("close-gallery-btn");
+const helperGalleryGrid = document.getElementById("helper-gallery-grid");
+const imageLightbox = document.getElementById("image-lightbox");
+const lightboxImg = document.getElementById("lightbox-img");
+const lightboxCaption = document.getElementById("lightbox-caption");
+const lightboxDownloadBtn = document.getElementById("lightbox-download-btn");
+const lightboxCloseBtn = document.getElementById("lightbox-close-btn");
+
+let galleryImages = [];
 
 // Unique chat session ID per page load (or reset when clearing chat)
 let chat_session_id = "matrix_" + Date.now();
 
 function updateTokenUsageDisplay() {
     if (!tokenUsageText || !tokenUsageBarFill || !tokenUsageDetail) return;
+
+    if (isImageModelSelected()) {
+        const sizeVal = imageSizeSelect ? imageSizeSelect.value : "512x512";
+        tokenUsageText.textContent = `Image Mode • ${sizeVal}`;
+        tokenUsageBarFill.style.width = "0%";
+        tokenUsageBarFill.classList.remove("is-warn", "is-high");
+        if (tokenUsageBar) {
+            tokenUsageBar.setAttribute("aria-valuenow", "0");
+        }
+        tokenUsageDetail.textContent = "Local sd-cli CPU generation";
+        return;
+    }
 
     const ctxLabel = activeContextSize > 0 ? activeContextSize.toLocaleString() : "--";
     if (!currentTokenUsage) {
@@ -574,11 +630,353 @@ function scrollChatIfPinned(wasPinned) {
     }
 }
 
+function syncComposerForModel() {
+    const isImage = isImageModelSelected();
+    if (thinkingToggleBtn) {
+        thinkingToggleBtn.hidden = isImage;
+    }
+    if (imageSizeSelect) {
+        imageSizeSelect.hidden = !isImage;
+    }
+    if (prompt_input) {
+        prompt_input.placeholder = isImage
+            ? "Describe the image to generate..."
+            : "Ask Matrix Helper...";
+    }
+    updateTokenUsageDisplay();
+}
+
+if (imageSizeSelect) {
+    imageSizeSelect.addEventListener("change", function () {
+        updateTokenUsageDisplay();
+    });
+}
+
+function openLightbox(image) {
+    if (!imageLightbox || !lightboxImg || !image) return;
+    lightboxImg.src = image.url;
+    lightboxImg.alt = image.prompt || image.filename || "Generated image";
+    if (lightboxCaption) {
+        lightboxCaption.textContent = image.prompt || image.filename || "";
+    }
+    if (lightboxDownloadBtn) {
+        lightboxDownloadBtn.href = image.url;
+        lightboxDownloadBtn.download = image.filename || "generated.png";
+    }
+    imageLightbox.hidden = false;
+}
+
+function closeLightbox() {
+    if (!imageLightbox || imageLightbox.hidden) return;
+    imageLightbox.hidden = true;
+    if (lightboxImg) {
+        lightboxImg.src = "";
+    }
+}
+
+if (lightboxCloseBtn) {
+    lightboxCloseBtn.addEventListener("click", closeLightbox);
+}
+
+if (imageLightbox) {
+    imageLightbox.addEventListener("click", function (e) {
+        if (e.target === imageLightbox) {
+            closeLightbox();
+        }
+    });
+}
+
+document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+        closeLightbox();
+    }
+});
+
+function buildImageMetaText(image) {
+    const parts = [];
+    if (image.width && image.height) parts.push(`${image.width}×${image.height}`);
+    if (image.steps) parts.push(`${image.steps} steps`);
+    if (typeof image.duration_ms === "number" && image.duration_ms > 0) {
+        parts.push(`${(image.duration_ms / 1000).toFixed(1)}s`);
+    }
+    return parts.join(" · ") || "PNG";
+}
+
+function renderGeneratedImageCard(container, image) {
+    container.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "ai-image-card";
+
+    const img = document.createElement("img");
+    img.className = "ai-generated-image";
+    img.src = image.url;
+    img.alt = image.prompt || "Generated image";
+    img.loading = "lazy";
+    img.addEventListener("click", function () {
+        openLightbox(image);
+    });
+
+    const footer = document.createElement("div");
+    footer.className = "ai-image-footer";
+
+    const meta = document.createElement("span");
+    meta.className = "ai-image-meta";
+    meta.textContent = buildImageMetaText(image);
+
+    const actions = document.createElement("div");
+    actions.className = "ai-image-actions";
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "model-refresh-btn";
+    openBtn.textContent = "View";
+    openBtn.addEventListener("click", function () {
+        openLightbox(image);
+    });
+
+    const downloadLink = document.createElement("a");
+    downloadLink.className = "model-refresh-btn ai-image-action-link";
+    downloadLink.href = image.url;
+    downloadLink.download = image.filename || "generated.png";
+    downloadLink.textContent = "Download";
+
+    actions.appendChild(openBtn);
+    actions.appendChild(downloadLink);
+    footer.appendChild(meta);
+    footer.appendChild(actions);
+    card.appendChild(img);
+    card.appendChild(footer);
+    container.appendChild(card);
+}
+
+function renderGallery() {
+    if (galleryCountBadge) {
+        galleryCountBadge.textContent = String(galleryImages.length);
+    }
+    if (!helperGalleryGrid) return;
+    helperGalleryGrid.innerHTML = "";
+
+    if (galleryImages.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "helper-gallery-empty";
+        empty.textContent = "No generated images yet.";
+        helperGalleryGrid.appendChild(empty);
+        return;
+    }
+
+    galleryImages.forEach(function (image) {
+        const item = document.createElement("div");
+        item.className = "gallery-item";
+
+        const thumb = document.createElement("img");
+        thumb.className = "gallery-item-thumb";
+        thumb.src = image.url;
+        thumb.alt = image.prompt || image.filename;
+        thumb.loading = "lazy";
+        thumb.addEventListener("click", function () {
+            openLightbox(image);
+        });
+
+        const promptP = document.createElement("p");
+        promptP.className = "gallery-item-prompt";
+        promptP.textContent = image.prompt || image.filename;
+        promptP.title = image.prompt || image.filename;
+
+        const footer = document.createElement("div");
+        footer.className = "gallery-item-footer";
+
+        const metaSpan = document.createElement("span");
+        metaSpan.textContent = image.width && image.height ? `${image.width}×${image.height}` : "PNG";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "gallery-delete-btn";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", async function () {
+            delBtn.disabled = true;
+            try {
+                const res = await fetch(`/api/helper/images/${encodeURIComponent(image.filename)}`, {
+                    method: "DELETE",
+                });
+                if (res.ok) {
+                    galleryImages = galleryImages.filter(function (g) {
+                        return g.filename !== image.filename;
+                    });
+                    renderGallery();
+                } else {
+                    delBtn.disabled = false;
+                }
+            } catch (_err) {
+                delBtn.disabled = false;
+            }
+        });
+
+        footer.appendChild(metaSpan);
+        footer.appendChild(delBtn);
+        item.appendChild(thumb);
+        item.appendChild(promptP);
+        item.appendChild(footer);
+        helperGalleryGrid.appendChild(item);
+    });
+}
+
+async function LoadGeneratedImages() {
+    try {
+        const res = await fetch("/api/helper/images");
+        if (!res.ok) return;
+        const data = await res.json();
+        galleryImages = Array.isArray(data.images) ? data.images : [];
+        renderGallery();
+    } catch (_err) {
+        // Ignore transient gallery fetch failures
+    }
+}
+
+if (toggleGalleryBtn && helperGalleryPanel) {
+    toggleGalleryBtn.addEventListener("click", function () {
+        const nextHidden = !helperGalleryPanel.hidden;
+        helperGalleryPanel.hidden = nextHidden;
+        toggleGalleryBtn.setAttribute("aria-expanded", String(!nextHidden));
+        if (!nextHidden) {
+            LoadGeneratedImages();
+        }
+    });
+}
+
+if (closeGalleryBtn && helperGalleryPanel && toggleGalleryBtn) {
+    closeGalleryBtn.addEventListener("click", function () {
+        helperGalleryPanel.hidden = true;
+        toggleGalleryBtn.setAttribute("aria-expanded", "false");
+    });
+}
+
+async function sendImagePrompt(prompt, model) {
+    prompt_input.value = "";
+    appendChatMessage("user", prompt);
+
+    const sizeStr = imageSizeSelect ? imageSizeSelect.value : "512x512";
+    const [widthStr, heightStr] = sizeStr.split("x");
+    const width = Number(widthStr) || 512;
+    const height = Number(heightStr) || 512;
+
+    const aiBubble = appendChatMessage(
+        "ai",
+        `<div class="ai-thinking"><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-text">Preparing image generation...</span></div>`,
+        model
+    );
+    const aiBody = aiBubble.querySelector(".ai-message-body");
+
+    isSendingPrompt = true;
+    updateSendButtonState();
+
+    const controller = new AbortController();
+    activeRequestController = controller;
+
+    function updateStatusText(text) {
+        const textEl = aiBody.querySelector(".thinking-text");
+        if (textEl && text) {
+            textEl.textContent = text;
+        }
+    }
+
+    function handleImageEvent(evt) {
+        if (!evt || typeof evt !== "object") return;
+        const pinned = isNearChatBottom();
+        if (evt.type === "status") {
+            updateStatusText(evt.detail || "Generating image...");
+            return;
+        }
+        if (evt.type === "done" && evt.image) {
+            renderGeneratedImageCard(aiBody, evt.image);
+            scrollChatIfPinned(pinned);
+            LoadGeneratedImages();
+            return;
+        }
+        if (evt.type === "error") {
+            aiBubble.classList.add("error-message");
+            aiBody.innerHTML = `<p class="ai-error-text">${escapeHtml(evt.error || "Image generation failed.")}</p>`;
+            scrollChatIfPinned(pinned);
+        }
+    }
+
+    try {
+        const response = await fetch("/api/helper/generate-image", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+                prompt: prompt,
+                model: model,
+                width: width,
+                height: height,
+                stream: true,
+            }),
+        });
+
+        const contentType = response.headers.get("content-type") || "";
+        if (contentType.includes("text/event-stream") && response.body) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            const processLine = function (rawLine) {
+                const line = rawLine.replace(/\r$/, "").trim();
+                if (!line || !line.startsWith("data:")) return;
+                const payload = line.slice(5).trim();
+                if (!payload || payload === "[DONE]") return;
+                try {
+                    handleImageEvent(JSON.parse(payload));
+                } catch (_err) {
+                    // Ignore malformed SSE lines
+                }
+            };
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                let nlIdx = buffer.indexOf("\n");
+                while (nlIdx !== -1) {
+                    processLine(buffer.slice(0, nlIdx));
+                    buffer = buffer.slice(nlIdx + 1);
+                    nlIdx = buffer.indexOf("\n");
+                }
+            }
+            buffer += decoder.decode();
+            if (buffer) processLine(buffer);
+        } else {
+            const data = await response.json();
+            if (!response.ok || data.error || !data.image) {
+                aiBubble.classList.add("error-message");
+                aiBody.innerHTML = `<p class="ai-error-text">${escapeHtml(data.error || "Image generation failed.")}</p>`;
+            } else {
+                renderGeneratedImageCard(aiBody, data.image);
+                LoadGeneratedImages();
+            }
+        }
+    } catch (err) {
+        if (err && err.name === "AbortError") {
+            return;
+        }
+        console.error(err);
+        aiBubble.classList.add("error-message");
+        aiBody.innerHTML = `<p class="ai-error-text">Could not reach the server. Please check your connection.</p>`;
+    } finally {
+        if (activeRequestController === controller) {
+            activeRequestController = null;
+        }
+        isSendingPrompt = false;
+        updateSendButtonState();
+    }
+}
+
 async function sendPrompt() {
     const prompt = prompt_input.value.trim();
     if (!prompt || !currentAiModel || isSendingPrompt) return;
 
     const model = currentAiModel;
+    if (isImageModelSelected()) {
+        await sendImagePrompt(prompt, model);
+        return;
+    }
 
     // Clear input and show user message bubble
     prompt_input.value = "";
@@ -840,3 +1238,4 @@ prompt_input.addEventListener("keydown", function (e) {
 
 updateSendButtonState();
 LoadHelperModels();
+LoadGeneratedImages();

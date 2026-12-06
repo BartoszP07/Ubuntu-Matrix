@@ -15,6 +15,7 @@ const { createPm2Manager } = require("./pm2-manager");
 const { createCloudflareManager } = require("./cloudflare-manager");
 const { createStorageManager } = require("./storage-manager");
 const { createLlamaManager } = require("./llama-manager");
+const { createImageManager } = require("./image-manager");
 
 /**
  * Creates the configured Express application without binding a port or connecting to PM2 automatically.
@@ -44,6 +45,19 @@ function createApp(options = {}) {
     spawn: options.spawn,
   });
   app.locals.llamaManager = llamaManager;
+
+  const imageManager = options.imageManager || createImageManager({
+    vaultDir: options.llamaVaultDir,
+    sdCliBin: options.sdCliBin,
+    outputDir: options.imageOutputDir,
+    weightType: options.sdWeightType,
+    threads: options.sdThreads,
+    timeoutMs: options.sdTimeoutMs,
+    beforeGenerate: () => llamaManager.stopServer(),
+    spawn: options.spawn,
+    fs: options.fs,
+  });
+  app.locals.imageManager = imageManager;
 
   const pm2Manager = options.pm2Manager || createPm2Manager({
     pm2: pm2Client,
@@ -852,8 +866,12 @@ app.get("/api/helper/models", (req, res) => {
   if (!result.ok) {
     return res.status(result.statusCode).json({ error: result.error, models: [] });
   }
+  const textModels = result.models.map((m) => ({ ...m, kind: "text" }));
+  const imageResult = imageManager.listModels();
+  const imageModels = imageResult.ok ? imageResult.models : [];
+  const models = [...textModels, ...imageModels].sort((a, b) => a.name.localeCompare(b.name));
   return res.status(200).json({
-    models: result.models,
+    models,
     active_model: result.active_model,
     default_model: result.default_model,
     context_size: result.context_size,
@@ -868,6 +886,31 @@ app.post("/api/helper/default-model", (req, res) => {
   }
   return res.status(200).json({ default_model: result.default_model });
 });
+
+function initSseStream(res) {
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  if (typeof res.flushHeaders === "function") {
+    res.flushHeaders();
+  }
+
+  const abortController = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  });
+
+  const writeEvent = (evt) => {
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify(evt)}\n\n`);
+    }
+  };
+
+  return { abortController, writeEvent };
+}
 
 app.post("/api/send-prompt", async (req, res) => {
   const body = req.body || {};
@@ -893,26 +936,7 @@ app.post("/api/send-prompt", async (req, res) => {
     });
   }
 
-  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-  res.setHeader("Cache-Control", "no-cache, no-transform");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
-  if (typeof res.flushHeaders === "function") {
-    res.flushHeaders();
-  }
-
-  const abortController = new AbortController();
-  res.on("close", () => {
-    if (!res.writableEnded) {
-      abortController.abort();
-    }
-  });
-
-  const writeEvent = (evt) => {
-    if (!res.writableEnded) {
-      res.write(`data: ${JSON.stringify(evt)}\n\n`);
-    }
-  };
+  const { abortController, writeEvent } = initSseStream(res);
 
   const result = await llamaManager.sendPrompt({
     prompt: body.prompt,
@@ -938,6 +962,67 @@ app.post("/api/send-prompt", async (req, res) => {
     }
     res.end();
   }
+});
+
+app.post("/api/helper/generate-image", async (req, res) => {
+  const body = req.body || {};
+  const wantsStream = body.stream === true;
+
+  const opts = {
+    prompt: body.prompt,
+    negativePrompt: body.negative_prompt,
+    modelName: body.model,
+    width: body.width,
+    height: body.height,
+    steps: body.steps,
+    cfgScale: body.cfg_scale,
+  };
+
+  if (!wantsStream) {
+    const result = await imageManager.generateImage(opts);
+    if (!result.ok) {
+      return res.status(result.statusCode).json({ error: result.error });
+    }
+    return res.status(200).json({ image: result.image });
+  }
+
+  const { abortController, writeEvent } = initSseStream(res);
+
+  const result = await imageManager.generateImage({
+    ...opts,
+    onEvent: writeEvent,
+    signal: abortController.signal,
+  });
+
+  if (!res.writableEnded) {
+    if (!result.ok) {
+      writeEvent({ type: "error", error: result.error });
+    } else {
+      writeEvent({ type: "done", image: result.image });
+    }
+    res.end();
+  }
+});
+
+app.get("/api/helper/images", (_req, res) => {
+  return res.status(200).json({ images: imageManager.listImages() });
+});
+
+app.get("/api/helper/images/:filename", (req, res) => {
+  const resolved = imageManager.resolveImagePath(req.params.filename);
+  if (!resolved.ok) {
+    return res.status(resolved.statusCode).json({ error: resolved.error });
+  }
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  return res.sendFile(resolved.fullPath);
+});
+
+app.delete("/api/helper/images/:filename", (req, res) => {
+  const result = imageManager.deleteImage(req.params.filename);
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ error: result.error });
+  }
+  return res.status(200).json({ ok: true, deleted: result.deleted });
 });
 
   app.use((err, req, res, next) => {
@@ -981,8 +1066,11 @@ function startServer(portOverride) {
 
   const shutdownLlama = () => {
     const manager = app.locals && app.locals.llamaManager;
-    const stopPromise = manager ? manager.stopServer() : Promise.resolve();
-    stopPromise.catch(() => {}).finally(() => process.exit(0));
+    const imgManager = app.locals && app.locals.imageManager;
+    Promise.allSettled([
+      manager ? manager.stopServer() : Promise.resolve(),
+      imgManager ? imgManager.stopActive() : Promise.resolve(),
+    ]).finally(() => process.exit(0));
   };
   process.once("SIGINT", shutdownLlama);
   process.once("SIGTERM", shutdownLlama);

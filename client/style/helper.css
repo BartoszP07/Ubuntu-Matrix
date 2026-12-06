@@ -41,6 +41,45 @@ body:has(#helper-section[style*="flex"]),
     min-width: 0;
 }
 
+.helper-header-controls {
+    display: flex;
+    align-items: stretch;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.helper-gallery-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.78rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark-strong);
+    color: var(--text-on-dark);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 600;
+    transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.helper-gallery-toggle-btn:hover,
+.helper-gallery-toggle-btn[aria-expanded="true"] {
+    background-color: var(--bg-surface-hover);
+    border-color: var(--accent-border);
+}
+
+.gallery-count-badge {
+    min-width: 1.3rem;
+    padding: 0.08rem 0.36rem;
+    border-radius: 999px;
+    background-color: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: #fca5a5;
+    font-size: 0.68rem;
+    text-align: center;
+}
+
 .token-usage-meter {
     display: flex;
     flex-direction: column;
@@ -350,6 +389,226 @@ body:has(#helper-section[style*="flex"]),
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+}
+
+/* Inline Generated Images & Gallery */
+.ai-image-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-top: 0.15rem;
+}
+
+.ai-generated-image {
+    display: block;
+    max-width: 100%;
+    max-height: 24rem;
+    width: auto;
+    height: auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-dark-strong);
+    background-color: var(--bg-input);
+    cursor: zoom-in;
+    object-fit: contain;
+}
+
+.ai-image-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.ai-image-meta {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-on-dark-muted);
+}
+
+.ai-image-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.ai-image-action-link {
+    text-decoration: none;
+}
+
+.helper-gallery-panel {
+    width: 100%;
+    max-height: 18rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark);
+    flex-shrink: 0;
+}
+
+.helper-gallery-panel[hidden] {
+    display: none;
+}
+
+.helper-gallery-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.helper-gallery-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.helper-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: 0.7rem;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+
+.helper-gallery-empty {
+    font-size: 0.84rem;
+    color: var(--text-on-dark-muted);
+    grid-column: 1 / -1;
+}
+
+.gallery-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.45rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+}
+
+.gallery-item-thumb {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: calc(var(--radius-sm) - 2px);
+    background-color: var(--bg-input);
+    cursor: zoom-in;
+}
+
+.gallery-item-prompt {
+    font-size: 0.74rem;
+    color: var(--text-on-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gallery-item-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    color: var(--text-on-dark-muted);
+}
+
+.gallery-delete-btn {
+    padding: 0.14rem 0.42rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: transparent;
+    color: #fca5a5;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    cursor: pointer;
+}
+
+.gallery-delete-btn:hover {
+    background-color: rgba(150, 0, 0, 0.28);
+    color: #ffffff;
+}
+
+.image-size-select {
+    min-height: 2.35rem;
+    padding: 0.35rem 0.6rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark-strong);
+    color: #e4e4e7;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 500;
+}
+
+.image-size-select:focus-visible {
+    outline: 2px solid var(--accent-colour);
+    outline-offset: 2px;
+}
+
+.image-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    background-color: rgba(10, 10, 12, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.image-lightbox[hidden] {
+    display: none;
+}
+
+.image-lightbox-card {
+    max-width: min(58rem, 96vw);
+    max-height: 92dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.85rem;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark-strong);
+    box-shadow: var(--shadow-modal);
+}
+
+.image-lightbox-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.image-lightbox-caption {
+    font-size: 0.82rem;
+    color: var(--text-on-dark);
+    max-width: 38rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.image-lightbox-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.image-lightbox-img {
+    max-width: 100%;
+    max-height: calc(92dvh - 5rem);
+    width: auto;
+    height: auto;
+    border-radius: var(--radius-sm);
+    object-fit: contain;
+    background-color: var(--bg-input);
 }
 
 /* Loading State */
@@ -929,8 +1188,12 @@ body:has(#helper-section[style*="flex"]),
         padding: 4.5rem 1rem 1.25rem;
     }
 
-    .token-usage-meter {
+    .helper-header-controls {
         width: 100%;
+    }
+
+    .token-usage-meter {
+        flex: 1 1 12rem;
         min-width: 0;
     }
 

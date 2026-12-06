@@ -754,19 +754,36 @@
                     <h1 class="main-titles helper">Matrix Helper</h1>
                     <p class="helper-subtitle">Ask about your Ubuntu server, PM2 services, tunnels, or run diagnostics.</p>
                 </div>
-                <div id="token-usage-meter" class="token-usage-meter" aria-live="polite">
-                    <div class="token-usage-top">
-                        <span class="token-usage-label">Context</span>
-                        <span id="token-usage-text" class="token-usage-text">0 / -- tokens</span>
+                <div class="helper-header-controls">
+                    <div id="token-usage-meter" class="token-usage-meter" aria-live="polite">
+                        <div class="token-usage-top">
+                            <span class="token-usage-label">Context</span>
+                            <span id="token-usage-text" class="token-usage-text">0 / -- tokens</span>
+                        </div>
+                        <div class="token-usage-bar" role="progressbar" aria-label="Context token usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                            <span id="token-usage-bar-fill" class="token-usage-bar-fill"></span>
+                        </div>
+                        <span id="token-usage-detail" class="token-usage-detail">No messages yet</span>
                     </div>
-                    <div class="token-usage-bar" role="progressbar" aria-label="Context token usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                        <span id="token-usage-bar-fill" class="token-usage-bar-fill"></span>
-                    </div>
-                    <span id="token-usage-detail" class="token-usage-detail">No messages yet</span>
+
+                    <button type="button" id="toggle-gallery-btn" class="helper-gallery-toggle-btn" aria-expanded="false" aria-controls="helper-gallery-panel">
+                        <span>Images</span>
+                        <span id="gallery-count-badge" class="gallery-count-badge">0</span>
+                    </button>
                 </div>
             </div>
 
             <div id="helper-holder-div">
+                <section id="helper-gallery-panel" class="helper-gallery-panel" aria-label="Generated images" hidden>
+                    <div class="helper-gallery-header">
+                        <h2 class="helper-gallery-title">Generated Images</h2>
+                        <button type="button" id="close-gallery-btn" class="model-refresh-btn" aria-label="Close generated images">Close</button>
+                    </div>
+                    <div id="helper-gallery-grid" class="helper-gallery-grid">
+                        <p class="helper-gallery-empty">No generated images yet.</p>
+                    </div>
+                </section>
+
                 <div id="helper-chat-area" aria-live="polite"></div>
 
                 <div class="input-holder">
@@ -800,6 +817,12 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <select id="image-size-select" class="image-size-select" aria-label="Image size" hidden>
+                                <option value="512x512" selected>512 × 512</option>
+                                <option value="768x768">768 × 768</option>
+                                <option value="1024x1024">1024 × 1024</option>
+                            </select>
 
                             <button type="button" id="thinking-toggle-btn" class="thinking-toggle-btn" aria-pressed="false" title="Toggle extended thinking mode">
                                 <span class="thinking-toggle-dot" aria-hidden="true"></span>
@@ -1310,6 +1333,19 @@
             <button id="close-playit-logs-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
         <pre id="playit-logs-output" class="mc-console-output">Loading...</pre>
+    </div>
+
+    <div id="image-lightbox" class="image-lightbox" role="dialog" aria-modal="true" aria-label="Generated image preview" hidden>
+        <div class="image-lightbox-card">
+            <div class="image-lightbox-bar">
+                <span id="lightbox-caption" class="image-lightbox-caption"></span>
+                <div class="image-lightbox-actions">
+                    <a id="lightbox-download-btn" class="model-refresh-btn" href="#" download>Download</a>
+                    <button type="button" id="lightbox-close-btn" class="model-refresh-btn" aria-label="Close image preview">Close</button>
+                </div>
+            </div>
+            <img id="lightbox-img" class="image-lightbox-img" src="" alt="Generated image preview">
+        </div>
     </div>
 
     <script src="scripts/script.js"></script>
