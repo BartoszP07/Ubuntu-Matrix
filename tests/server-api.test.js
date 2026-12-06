@@ -9,6 +9,7 @@ const { Duplex, PassThrough } = require("node:stream");
 const express = require("express");
 
 const { createApp } = require("../server/server");
+const { createLlamaManager } = require("../server/llama-manager");
 const {
   readFullEcosystem,
   inspectEnvFile,
@@ -298,6 +299,7 @@ function invokeApp(app, method, url, body) {
       if (rawBody) {
         req.push(rawBody);
       }
+      req.complete = true;
       req.push(null);
     });
   });
@@ -661,16 +663,62 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
       }
       return { ok: true, status: 200 };
     }
+    if (url.endsWith("/props")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          total_slots: 1,
+          default_generation_settings: { n_ctx: 8192 },
+        }),
+      };
+    }
     if (url.endsWith("/v1/chat/completions")) {
       const payload = JSON.parse(init.body);
       chatRequests.push(payload);
       const lastMsg = payload.messages[payload.messages.length - 1];
+
+      if (payload.stream) {
+        const encoder = new TextEncoder();
+        const sseFrames = [];
+        if (chatMode === "stream-tool" && lastMsg.role === "user") {
+          sseFrames.push(
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_stream_1", type: "function", function: { name: "run_shell_", arguments: '{"command":"df ' } }] } }] })}\n\n`,
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { name: "command", arguments: '-h /mnt/hdd"}' } }] } }] })}\n\n`,
+            `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 150, completion_tokens: 12, total_tokens: 162 } })}\n\n`,
+            "data: [DONE]\n\n"
+          );
+        } else {
+          if (payload.chat_template_kwargs && payload.chat_template_kwargs.enable_thinking) {
+            sseFrames.push(
+              `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: "Checking disk output. " } }] })}\n\n`
+            );
+          }
+          sseFrames.push(
+            `data: ${JSON.stringify({ choices: [{ delta: { content: "Streamed " } }] })}\n\n`,
+            `data: ${JSON.stringify({ choices: [{ delta: { content: `reply: ${lastMsg.content}` } }] })}\n\n`,
+            `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 2780, completion_tokens: 42, total_tokens: 2822 } })}\n\n`,
+            "data: [DONE]\n\n"
+          );
+        }
+
+        const body = new ReadableStream({
+          start(controller) {
+            for (const frame of sseFrames) {
+              controller.enqueue(encoder.encode(frame));
+            }
+            controller.close();
+          },
+        });
+        return { ok: true, status: 200, body };
+      }
 
       if (chatMode === "tool" && lastMsg.role === "user") {
         return {
           ok: true,
           status: 200,
           json: async () => ({
+            usage: { prompt_tokens: 140, completion_tokens: 18, total_tokens: 158 },
             choices: [
               {
                 message: {
@@ -698,6 +746,7 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
           ok: true,
           status: 200,
           json: async () => ({
+            usage: { prompt_tokens: 140, completion_tokens: 12, total_tokens: 152 },
             choices: [
               {
                 message: {
@@ -724,6 +773,7 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
         ok: true,
         status: 200,
         json: async () => ({
+          usage: { prompt_tokens: 120, completion_tokens: 15, total_tokens: 135 },
           choices: [{ message: { content: `Reply to: ${lastMsg.content}` } }],
         }),
       };
@@ -764,6 +814,7 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   const listJson = await listRes.json();
   assert.equal(listJson.active_model, null);
   assert.equal(listJson.default_model, null);
+  assert.equal(listJson.context_size, 8192);
   assert.deepEqual(
     listJson.models.map((m) => m.name),
     ["hermes3-70b", "qwen4-35b-a3b-abliterated"]
@@ -834,7 +885,10 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   assert.deepEqual(await firstRes.json(), {
     message: "Reply to: Check disks",
     model: "qwen4-35b-a3b-abliterated",
+    usage: { prompt_tokens: 120, completion_tokens: 15, total_tokens: 135 },
+    context_size: 8192,
   });
+  assert.deepEqual(chatRequests[0].chat_template_kwargs, { enable_thinking: false });
   assert.equal(spawnCalls.length, 1);
   assert.equal(spawnCalls[0].cmd, "/usr/local/bin/llama-server");
   assert.deepEqual(spawnCalls[0].args, [
@@ -846,6 +900,8 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
     "8099",
     "-c",
     "8192",
+    "-np",
+    "1",
     "--jinja",
     "--mmproj",
     path.join(qwenDir, "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"),
@@ -886,6 +942,42 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   assert.equal(badToolRes.status, 200);
   assert.equal(execCalls.length, 1);
   assert.match((await badToolRes.json()).message, /Invalid JSON arguments/);
+  chatMode = "echo";
+
+  // 4d. Streaming SSE with enable_thinking: true and incremental tool calls
+  chatMode = "stream-tool";
+  const streamRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "Stream disk check",
+    model: "qwen4-35b-a3b-abliterated",
+    session_id: "matrix_stream",
+    stream: true,
+    enable_thinking: true,
+  });
+  assert.equal(streamRes.status, 200);
+  const sseEvents = streamRes.text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("data:"))
+    .map((l) => JSON.parse(l.slice(5).trim()));
+  assert.ok(sseEvents.some((e) => e.type === "status" && e.status === "generating"));
+  assert.ok(sseEvents.some((e) => e.type === "tool" && e.command === "df -h /mnt/hdd"));
+  assert.ok(sseEvents.some((e) => e.type === "reasoning" && e.delta.includes("Checking disk")));
+  const tokenText = sseEvents
+    .filter((e) => e.type === "token")
+    .map((e) => e.delta)
+    .join("");
+  assert.match(tokenText, /Streamed reply: .*316G/);
+  const doneEvent = sseEvents.find((e) => e.type === "done");
+  assert.ok(doneEvent);
+  assert.deepEqual(doneEvent.usage, {
+    prompt_tokens: 2780,
+    completion_tokens: 42,
+    total_tokens: 2822,
+  });
+  assert.equal(doneEvent.context_size, 8192);
+  assert.deepEqual(chatRequests[chatRequests.length - 1].chat_template_kwargs, {
+    enable_thinking: true,
+  });
   chatMode = "echo";
 
   // 5. Switching models stops previous llama-server and spawns new shard 00001
@@ -934,4 +1026,10 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   const missingRes = await invokeApp(missingVaultApp, "GET", "/api/helper/models");
   assert.equal(missingRes.status, 503);
   assert.deepEqual((await missingRes.json()).models, []);
+
+  // 9. Default contextSize is 16384 and shutdownLlama does not reference an undefined llamaManager
+  const defaultManager = createLlamaManager({ vaultDir });
+  assert.equal(defaultManager.listModels().context_size, 16384);
+  const serverSource = fs.readFileSync(path.join(__dirname, "../server/server.js"), "utf8");
+  assert.doesNotMatch(serverSource, /const shutdownLlama[\s\S]*?llamaManager\.stopServer/);
 });

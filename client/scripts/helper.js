@@ -8,10 +8,15 @@ const selectDefaultModelBtn = document.getElementById("select-default-model-btn"
 const defaultModelFooterLabel = document.getElementById("default-model-footer-label");
 
 const MODEL_STORAGE_KEY = "matrix_helper_model";
+const THINKING_STORAGE_KEY = "matrix_helper_thinking";
 let currentAiModel = "";
 let activeLoadedModel = "";
 let defaultAiModel = "";
 let loadedModels = [];
+let activeContextSize = 16384;
+let currentTokenUsage = null;
+let isThinkingEnabled = false;
+let activeRequestController = null;
 let isLoadingModels = false;
 let isSavingDefault = false;
 let isSendingPrompt = false;
@@ -276,6 +281,10 @@ async function LoadHelperModels() {
 
         activeLoadedModel = typeof data.active_model === "string" ? data.active_model : "";
         defaultAiModel = typeof data.default_model === "string" ? data.default_model : "";
+        if (typeof data.context_size === "number" && data.context_size > 0) {
+            activeContextSize = data.context_size;
+        }
+        updateTokenUsageDisplay();
         const models = Array.isArray(data.models) ? data.models : [];
         if (models.length === 0) {
             renderModelEmptyState("No .gguf models found in llm-vault.", "No models found");
@@ -364,15 +373,88 @@ const clear_chat_button = document.getElementById("clear-chat-btn");
 const prompt_input = document.getElementById("prompt-input");
 const helper_holder_div = document.getElementById("helper-holder-div");
 const helper_chat_area = document.getElementById("helper-chat-area");
+const tokenUsageText = document.getElementById("token-usage-text");
+const tokenUsageBarFill = document.getElementById("token-usage-bar-fill");
+const tokenUsageDetail = document.getElementById("token-usage-detail");
+const tokenUsageBar = document.querySelector(".token-usage-bar");
+const thinkingToggleBtn = document.getElementById("thinking-toggle-btn");
+const thinkingToggleLabel = document.getElementById("thinking-toggle-label");
 
 // Unique chat session ID per page load (or reset when clearing chat)
 let chat_session_id = "matrix_" + Date.now();
 
+function updateTokenUsageDisplay() {
+    if (!tokenUsageText || !tokenUsageBarFill || !tokenUsageDetail) return;
+
+    const ctxLabel = activeContextSize > 0 ? activeContextSize.toLocaleString() : "--";
+    if (!currentTokenUsage) {
+        tokenUsageText.textContent = `0 / ${ctxLabel} tokens`;
+        tokenUsageBarFill.style.width = "0%";
+        tokenUsageBarFill.classList.remove("is-warn", "is-high");
+        if (tokenUsageBar) {
+            tokenUsageBar.setAttribute("aria-valuenow", "0");
+        }
+        tokenUsageDetail.textContent = "No messages yet";
+        return;
+    }
+
+    const promptTokens = Number(currentTokenUsage.prompt_tokens) || 0;
+    const completionTokens = Number(currentTokenUsage.completion_tokens) || 0;
+    const totalTokens = Number.isFinite(Number(currentTokenUsage.total_tokens))
+        ? Number(currentTokenUsage.total_tokens)
+        : promptTokens + completionTokens;
+    const pct = activeContextSize > 0
+        ? Math.min(100, Math.round((totalTokens / activeContextSize) * 100))
+        : 0;
+
+    tokenUsageText.textContent = `${totalTokens.toLocaleString()} / ${ctxLabel} tokens (${pct}%)`;
+    tokenUsageBarFill.style.width = `${pct}%`;
+    tokenUsageBarFill.classList.toggle("is-warn", pct >= 75 && pct < 90);
+    tokenUsageBarFill.classList.toggle("is-high", pct >= 90);
+    if (tokenUsageBar) {
+        tokenUsageBar.setAttribute("aria-valuenow", String(pct));
+    }
+    tokenUsageDetail.textContent = `Prompt ${promptTokens.toLocaleString()} · Completion ${completionTokens.toLocaleString()}`;
+}
+
+function syncThinkingToggle() {
+    if (!thinkingToggleBtn || !thinkingToggleLabel) return;
+    thinkingToggleBtn.classList.toggle("active", isThinkingEnabled);
+    thinkingToggleBtn.setAttribute("aria-pressed", String(isThinkingEnabled));
+    thinkingToggleLabel.textContent = isThinkingEnabled ? "Think: On" : "Think: Off";
+}
+
+try {
+    isThinkingEnabled = localStorage.getItem(THINKING_STORAGE_KEY) === "true";
+} catch (_err) {
+    isThinkingEnabled = false;
+}
+syncThinkingToggle();
+updateTokenUsageDisplay();
+
+if (thinkingToggleBtn) {
+    thinkingToggleBtn.addEventListener("click", function () {
+        isThinkingEnabled = !isThinkingEnabled;
+        try {
+            localStorage.setItem(THINKING_STORAGE_KEY, String(isThinkingEnabled));
+        } catch (_err) {
+            // Ignore storage errors in restricted contexts
+        }
+        syncThinkingToggle();
+    });
+}
+
 if (clear_chat_button) {
     clear_chat_button.addEventListener("click", function () {
+        if (activeRequestController) {
+            activeRequestController.abort();
+            activeRequestController = null;
+        }
         helper_chat_area.innerHTML = "";
         helper_holder_div.classList.remove("active");
         chat_session_id = "matrix_" + Date.now();
+        currentTokenUsage = null;
+        updateTokenUsageDisplay();
     });
 }
 
@@ -482,6 +564,16 @@ function appendChatMessage(role, contentHtml, modelName) {
     return msgDiv;
 }
 
+function isNearChatBottom() {
+    return helper_chat_area.scrollHeight - helper_chat_area.scrollTop - helper_chat_area.clientHeight < 64;
+}
+
+function scrollChatIfPinned(wasPinned) {
+    if (wasPinned) {
+        helper_chat_area.scrollTop = helper_chat_area.scrollHeight;
+    }
+}
+
 async function sendPrompt() {
     const prompt = prompt_input.value.trim();
     if (!prompt || !currentAiModel || isSendingPrompt) return;
@@ -494,7 +586,7 @@ async function sendPrompt() {
 
     // Show AI loading indicator bubble
     const thinkingLabel =
-        model === activeLoadedModel ? "Thinking..." : "Loading model & thinking...";
+        model === activeLoadedModel ? "Generating..." : "Loading model...";
     const aiBubble = appendChatMessage(
         "ai",
         `<div class="ai-thinking"><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-text">${thinkingLabel}</span></div>`,
@@ -505,36 +597,234 @@ async function sendPrompt() {
     isSendingPrompt = true;
     updateSendButtonState();
 
+    const controller = new AbortController();
+    activeRequestController = controller;
+
+    let rawContent = "";
+    let rawReasoning = "";
+    let loadingEl = aiBody.querySelector(".ai-thinking");
+    let reasoningDetails = null;
+    let reasoningSummary = null;
+    let reasoningPre = null;
+    let toolStatusEl = null;
+    let contentEl = null;
+    let rafId = null;
+
+    function removeLoadingIndicator() {
+        if (loadingEl && loadingEl.parentNode) {
+            loadingEl.remove();
+            loadingEl = null;
+        }
+    }
+
+    function ensureReasoningBlock() {
+        if (reasoningDetails) return;
+        removeLoadingIndicator();
+        reasoningDetails = document.createElement("details");
+        reasoningDetails.className = "ai-reasoning-block";
+        reasoningSummary = document.createElement("summary");
+        reasoningSummary.textContent = "Thinking...";
+        reasoningPre = document.createElement("pre");
+        reasoningPre.className = "ai-reasoning-text";
+        reasoningDetails.appendChild(reasoningSummary);
+        reasoningDetails.appendChild(reasoningPre);
+        if (contentEl && contentEl.parentNode === aiBody) {
+            aiBody.insertBefore(reasoningDetails, contentEl);
+        } else {
+            aiBody.appendChild(reasoningDetails);
+        }
+    }
+
+    function ensureContentEl() {
+        if (contentEl) return;
+        removeLoadingIndicator();
+        contentEl = document.createElement("div");
+        contentEl.className = "ai-stream-content";
+        aiBody.appendChild(contentEl);
+    }
+
+    function scheduleContentRender() {
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(function () {
+            rafId = null;
+            if (!contentEl) return;
+            const pinned = isNearChatBottom();
+            contentEl.innerHTML = formatAiMessage(rawContent);
+            scrollChatIfPinned(pinned);
+        });
+    }
+
+    function handleSseEvent(evt) {
+        if (!evt || typeof evt !== "object") return;
+        const pinned = isNearChatBottom();
+
+        if (evt.type === "status") {
+            if (typeof evt.context_size === "number" && evt.context_size > 0) {
+                activeContextSize = evt.context_size;
+                updateTokenUsageDisplay();
+            }
+            const textEl = loadingEl ? loadingEl.querySelector(".thinking-text") : null;
+            if (textEl) {
+                textEl.textContent = evt.status === "loading_model" ? "Loading model..." : "Generating...";
+            }
+            return;
+        }
+
+        if (evt.type === "tool") {
+            removeLoadingIndicator();
+            if (!toolStatusEl) {
+                toolStatusEl = document.createElement("div");
+                toolStatusEl.className = "ai-tool-status";
+                aiBody.appendChild(toolStatusEl);
+            }
+            toolStatusEl.textContent = `Running: ${evt.command || evt.name || "command"}`;
+            scrollChatIfPinned(pinned);
+            return;
+        }
+
+        if (evt.type === "reasoning") {
+            rawReasoning += evt.delta || "";
+            ensureReasoningBlock();
+            reasoningPre.textContent = rawReasoning;
+            reasoningSummary.textContent = `Thinking (${rawReasoning.length} chars)...`;
+            scrollChatIfPinned(pinned);
+            return;
+        }
+
+        if (evt.type === "token") {
+            if (toolStatusEl && toolStatusEl.parentNode) {
+                toolStatusEl.remove();
+                toolStatusEl = null;
+            }
+            rawContent += evt.delta || "";
+            ensureContentEl();
+            scheduleContentRender();
+            return;
+        }
+
+        if (evt.type === "done") {
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            removeLoadingIndicator();
+            if (toolStatusEl && toolStatusEl.parentNode) {
+                toolStatusEl.remove();
+                toolStatusEl = null;
+            }
+            if (evt.reasoning && !rawReasoning) {
+                rawReasoning = evt.reasoning;
+                ensureReasoningBlock();
+                reasoningPre.textContent = rawReasoning;
+            }
+            if (reasoningSummary) {
+                reasoningSummary.textContent = "Thought process";
+            }
+            const finalText = typeof evt.message === "string" ? evt.message : rawContent;
+            ensureContentEl();
+            contentEl.innerHTML = formatAiMessage(finalText);
+            activeLoadedModel = evt.model || model;
+            if (typeof evt.context_size === "number" && evt.context_size > 0) {
+                activeContextSize = evt.context_size;
+            }
+            if (evt.usage) {
+                currentTokenUsage = evt.usage;
+            }
+            updateTokenUsageDisplay();
+            scrollChatIfPinned(pinned);
+            return;
+        }
+
+        if (evt.type === "error") {
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            aiBubble.classList.add("error-message");
+            aiBody.innerHTML = `<p class="ai-error-text">${escapeHtml(evt.error || "Failed to get response from server.")}</p>`;
+            scrollChatIfPinned(pinned);
+        }
+    }
+
     try {
         const response = await fetch("/api/send-prompt", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
             },
+            signal: controller.signal,
             body: JSON.stringify({
                 prompt: prompt,
                 model: model,
                 session_id: chat_session_id,
+                stream: true,
+                enable_thinking: isThinkingEnabled,
             }),
         });
 
-        const data = await response.json();
+        const contentType = response.headers.get("content-type") || "";
+        if (contentType.includes("text/event-stream") && response.body) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
 
-        if (!response.ok || data.error) {
-            aiBubble.classList.add("error-message");
-            aiBody.innerHTML = `<p class="ai-error-text">${escapeHtml(data.error || "Failed to get response from server.")}</p>`;
+            const processLine = function (rawLine) {
+                const line = rawLine.replace(/\r$/, "").trim();
+                if (!line || !line.startsWith("data:")) return;
+                const payload = line.slice(5).trim();
+                if (!payload || payload === "[DONE]") return;
+                try {
+                    handleSseEvent(JSON.parse(payload));
+                } catch (_err) {
+                    // Ignore malformed SSE lines
+                }
+            };
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                let nlIdx = buffer.indexOf("\n");
+                while (nlIdx !== -1) {
+                    processLine(buffer.slice(0, nlIdx));
+                    buffer = buffer.slice(nlIdx + 1);
+                    nlIdx = buffer.indexOf("\n");
+                }
+            }
+            buffer += decoder.decode();
+            if (buffer) {
+                processLine(buffer);
+            }
         } else {
-            activeLoadedModel = model;
-            aiBody.innerHTML = formatAiMessage(data.message);
+            const data = await response.json();
+            if (!response.ok || data.error) {
+                aiBubble.classList.add("error-message");
+                aiBody.innerHTML = `<p class="ai-error-text">${escapeHtml(data.error || "Failed to get response from server.")}</p>`;
+            } else {
+                activeLoadedModel = data.model || model;
+                if (typeof data.context_size === "number" && data.context_size > 0) {
+                    activeContextSize = data.context_size;
+                }
+                if (data.usage) {
+                    currentTokenUsage = data.usage;
+                }
+                updateTokenUsageDisplay();
+                aiBody.innerHTML = formatAiMessage(data.message);
+            }
         }
     } catch (err) {
+        if (err && err.name === "AbortError") {
+            return;
+        }
         console.error(err);
         aiBubble.classList.add("error-message");
         aiBody.innerHTML = `<p class="ai-error-text">Could not reach the server. Please check your connection.</p>`;
     } finally {
+        if (activeRequestController === controller) {
+            activeRequestController = null;
+        }
         isSendingPrompt = false;
         updateSendButtonState();
-        helper_chat_area.scrollTop = helper_chat_area.scrollHeight;
     }
 }
 

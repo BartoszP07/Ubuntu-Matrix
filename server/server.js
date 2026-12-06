@@ -856,6 +856,7 @@ app.get("/api/helper/models", (req, res) => {
     models: result.models,
     active_model: result.active_model,
     default_model: result.default_model,
+    context_size: result.context_size,
   });
 });
 
@@ -870,16 +871,73 @@ app.post("/api/helper/default-model", (req, res) => {
 
 app.post("/api/send-prompt", async (req, res) => {
   const body = req.body || {};
+  const enableThinking = body.enable_thinking === true;
+  const wantsStream = body.stream === true;
+
+  if (!wantsStream) {
+    const result = await llamaManager.sendPrompt({
+      prompt: body.prompt,
+      modelName: body.model,
+      sessionId: body.session_id,
+      enableThinking,
+    });
+
+    if (!result.ok) {
+      return res.status(result.statusCode).json({ error: result.error });
+    }
+    return res.status(200).json({
+      message: result.message,
+      model: result.model,
+      usage: result.usage || null,
+      context_size: result.context_size,
+    });
+  }
+
+  res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  if (typeof res.flushHeaders === "function") {
+    res.flushHeaders();
+  }
+
+  const abortController = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  });
+
+  const writeEvent = (evt) => {
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify(evt)}\n\n`);
+    }
+  };
+
   const result = await llamaManager.sendPrompt({
     prompt: body.prompt,
     modelName: body.model,
     sessionId: body.session_id,
+    enableThinking,
+    onEvent: writeEvent,
+    signal: abortController.signal,
   });
 
-  if (!result.ok) {
-    return res.status(result.statusCode).json({ error: result.error });
+  if (!res.writableEnded) {
+    if (!result.ok) {
+      writeEvent({ type: "error", error: result.error });
+    } else {
+      writeEvent({
+        type: "done",
+        message: result.message,
+        reasoning: result.reasoning || "",
+        model: result.model,
+        usage: result.usage || null,
+        context_size: result.context_size,
+      });
+    }
+    res.end();
   }
-  return res.status(200).json({ message: result.message, model: result.model });
 });
 
   app.use((err, req, res, next) => {
@@ -922,7 +980,9 @@ function startServer(portOverride) {
   });
 
   const shutdownLlama = () => {
-    llamaManager.stopServer().catch(() => {}).finally(() => process.exit(0));
+    const manager = app.locals && app.locals.llamaManager;
+    const stopPromise = manager ? manager.stopServer() : Promise.resolve();
+    stopPromise.catch(() => {}).finally(() => process.exit(0));
   };
   process.once("SIGINT", shutdownLlama);
   process.once("SIGTERM", shutdownLlama);

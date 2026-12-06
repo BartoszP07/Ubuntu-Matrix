@@ -750,8 +750,20 @@
 
         <section id="helper-section" class="main-section" style="display:none">
             <div class="helper-header">
-                <h1 class="main-titles helper">Matrix Helper</h1>
-                <p class="helper-subtitle">Ask about your Ubuntu server, PM2 services, tunnels, or run diagnostics.</p>
+                <div class="helper-header-text">
+                    <h1 class="main-titles helper">Matrix Helper</h1>
+                    <p class="helper-subtitle">Ask about your Ubuntu server, PM2 services, tunnels, or run diagnostics.</p>
+                </div>
+                <div id="token-usage-meter" class="token-usage-meter" aria-live="polite">
+                    <div class="token-usage-top">
+                        <span class="token-usage-label">Context</span>
+                        <span id="token-usage-text" class="token-usage-text">0 / -- tokens</span>
+                    </div>
+                    <div class="token-usage-bar" role="progressbar" aria-label="Context token usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <span id="token-usage-bar-fill" class="token-usage-bar-fill"></span>
+                    </div>
+                    <span id="token-usage-detail" class="token-usage-detail">No messages yet</span>
+                </div>
             </div>
 
             <div id="helper-holder-div">
@@ -788,6 +800,11 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <button type="button" id="thinking-toggle-btn" class="thinking-toggle-btn" aria-pressed="false" title="Toggle extended thinking mode">
+                                <span class="thinking-toggle-dot" aria-hidden="true"></span>
+                                <span id="thinking-toggle-label">Think: Off</span>
+                            </button>
 
                             <button id="clear-chat-btn" type="button" title="Clear chat history" aria-label="Clear chat history">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
