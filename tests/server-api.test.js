@@ -6,10 +6,15 @@ const os = require("node:os");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
 const { Duplex, PassThrough } = require("node:stream");
+const vm = require("node:vm");
 const express = require("express");
 
 const { createApp } = require("../server/server");
-const { createLlamaManager } = require("../server/llama-manager");
+const {
+  createLlamaManager,
+  discoverVaultModels,
+  parseParameterBillions,
+} = require("../server/llama-manager");
 const {
   readFullEcosystem,
   inspectEnvFile,
@@ -823,9 +828,11 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   assert.equal(listJson.models[1].is_default, false);
   assert.equal(listJson.models[0].size, 10);
   assert.equal(listJson.models[0].quantization_level, "Q4_K_M");
+  assert.equal(listJson.models[0].parameter_billions, 70);
   assert.equal(listJson.models[0].has_mmproj, false);
   assert.equal(listJson.models[1].size, 4);
   assert.equal(listJson.models[1].quantization_level, "Q4_K_M");
+  assert.equal(listJson.models[1].parameter_billions, 35);
   assert.equal(listJson.models[1].has_mmproj, true);
 
   // 1b. Default model validation and persistence
@@ -1032,4 +1039,92 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   assert.equal(defaultManager.listModels().context_size, 16384);
   const serverSource = fs.readFileSync(path.join(__dirname, "../server/server.js"), "utf8");
   assert.doesNotMatch(serverSource, /const shutdownLlama[\s\S]*?llamaManager\.stopServer/);
+});
+
+test("parseParameterBillions and client model grouping/sorting handle text and image models", () => {
+  const cases = [
+    ["gemma4-e4b-abliterated", 4],
+    ["llama3.1-8b-abliterated", 8],
+    ["qwen3.5-9b-uncensored", 9],
+    ["qwen3-14b-abliterated", 14],
+    ["qwen4-35b-a3b-abliterated", 35],
+    ["hermes3-70b", 70],
+    ["mixtral-8x7b", 56],
+    ["smollm2-360m", 0.36],
+    ["kimi-k2-1t", 1000],
+    ["Q4_K_M", null],
+    ["model-4bit", null],
+  ];
+
+  for (const [input, expected] of cases) {
+    assert.equal(parseParameterBillions(input), expected, `Failed for ${input}`);
+  }
+
+  // Extract pure client sorting/formatting helpers from client/scripts/helper.js
+  const helperSrc = fs.readFileSync(
+    path.join(__dirname, "..", "client", "scripts", "helper.js"),
+    "utf8"
+  );
+  const helperNames = [
+    "parseClientParameterBillions",
+    "getModelParameterInfo",
+    "formatParameterBadge",
+    "compareModelsByParameters",
+    "groupAndSortModels",
+  ];
+  const sandbox = {};
+  vm.createContext(sandbox);
+  for (const fnName of helperNames) {
+    const match = helperSrc.match(new RegExp(`function ${fnName}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`));
+    assert.ok(match, `${fnName} should exist in client/scripts/helper.js`);
+    vm.runInContext(match[0], sandbox);
+  }
+
+  const inputModels = [
+    { name: "hermes3-70b", kind: "text", size: 39.6e9, parameter_billions: 70 },
+    { name: "dreamshaper-xl", kind: "image", architecture: "SDXL", size: 6.5e9, parameter_billions: 2.6, parameter_estimated: true },
+    { name: "custom-model-b", kind: "text", size: 2e9, parameter_billions: null },
+    { name: "custom-model-a", kind: "text", size: 2e9, parameter_billions: null },
+    { name: "custom-model-small", kind: "text", size: 1e9, parameter_billions: null },
+    { name: "flux-dev", kind: "image", architecture: "SD", size: 11e9, parameter_billions: 12, parameter_estimated: true },
+    { name: "gemma4-e4b-abliterated", kind: "text", size: 4.9e9, parameter_billions: 4 },
+    { name: "smollm2-360m", kind: "text", size: 0.4e9, parameter_billions: 0.36 },
+    { name: "sd-turbo", kind: "image", architecture: "SD", size: 2.1e9, parameter_billions: 0.9, parameter_estimated: true },
+    { name: "kimi-k2-1t", kind: "text", size: 500e9, parameter_billions: 1000 },
+    { name: "mixtral-8x7b", kind: "text", size: 26e9, parameter_billions: 56 },
+    { name: "qwen3-14b-abliterated", kind: "text", size: 9.8e9, parameter_billions: 14 },
+  ];
+
+  const grouped = sandbox.groupAndSortModels(inputModels);
+  assert.deepEqual(
+    Array.from(grouped.text, (m) => m.name),
+    [
+      "smollm2-360m",
+      "gemma4-e4b-abliterated",
+      "qwen3-14b-abliterated",
+      "mixtral-8x7b",
+      "hermes3-70b",
+      "kimi-k2-1t",
+      "custom-model-small",
+      "custom-model-a",
+      "custom-model-b",
+    ]
+  );
+  assert.deepEqual(
+    Array.from(grouped.image, (m) => m.name),
+    ["sd-turbo", "dreamshaper-xl", "flux-dev"]
+  );
+
+  assert.equal(sandbox.formatParameterBadge({ name: "smollm2-360m", parameter_billions: 0.36 }), "360M");
+  assert.equal(sandbox.formatParameterBadge({ name: "gemma4-e4b-abliterated", parameter_billions: 4 }), "4B");
+  assert.equal(sandbox.formatParameterBadge({ name: "kimi-k2-1t", parameter_billions: 1000 }), "1T");
+  assert.equal(
+    sandbox.formatParameterBadge({ name: "sd-turbo", kind: "image", architecture: "SD", parameter_billions: 0.9, parameter_estimated: true }),
+    "~900M"
+  );
+  assert.equal(
+    sandbox.formatParameterBadge({ name: "dreamshaper-xl", kind: "image", architecture: "SDXL", parameter_billions: 2.6, parameter_estimated: true }),
+    "~2.6B"
+  );
+  assert.equal(sandbox.formatParameterBadge({ name: "custom-model", parameter_billions: null }), "");
 });

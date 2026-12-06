@@ -793,29 +793,13 @@
 
                         <div class="composer-actions">
                             <div class="model-selector" id="model-selector" data-selected-model="">
-                                <button type="button" id="model-selector-btn" class="model-selector-btn" aria-haspopup="listbox" aria-expanded="false">
+                                <button type="button" id="model-selector-btn" class="model-selector-btn" aria-haspopup="dialog" aria-controls="model-picker-overlay" aria-expanded="false">
                                     <span class="model-dot" aria-hidden="true"></span>
                                     <span id="selected-model-label">Loading models...</span>
                                     <svg class="model-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <polyline points="6 9 12 15 18 9"></polyline>
                                     </svg>
                                 </button>
-
-                                <div class="model-dropdown-menu" id="model-dropdown-menu" role="dialog" aria-label="Vault models">
-                                    <div class="model-dropdown-header">
-                                        <span>Vault Models</span>
-                                        <button type="button" id="refresh-models-btn" class="model-refresh-btn" aria-label="Refresh installed models">Refresh</button>
-                                    </div>
-                                    <div id="model-options-list" class="model-options-list" role="listbox" aria-label="Select AI Model"></div>
-                                    <div class="model-dropdown-footer" id="model-dropdown-footer">
-                                        <button type="button" id="select-default-model-btn" class="model-default-footer-btn" disabled>
-                                            <svg class="model-star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                                            </svg>
-                                            <span id="default-model-footer-label">No default set</span>
-                                        </button>
-                                    </div>
-                                </div>
                             </div>
 
                             <select id="image-size-select" class="image-size-select" aria-label="Image size" hidden>
@@ -1333,6 +1317,30 @@
             <button id="close-playit-logs-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
         </div>
         <pre id="playit-logs-output" class="mc-console-output">Loading...</pre>
+    </div>
+
+    <div id="model-picker-overlay" class="server-overlay model-picker-overlay" role="dialog" aria-modal="true" aria-labelledby="model-overlay-title">
+        <div class="server-top-bar-div">
+            <div class="model-overlay-heading-group">
+                <h3 class="modal-heading" id="model-overlay-title">Vault Models</h3>
+                <p class="model-overlay-subtitle">Text &amp; image models sorted by parameter count</p>
+            </div>
+            <div class="model-overlay-top-actions">
+                <button type="button" id="refresh-models-btn" class="server-overlay-button model-overlay-refresh-btn" aria-label="Refresh installed models">Refresh</button>
+                <button id="close-model-overlay-button" class="server-overlay-button top-bar icon-close-btn" type="button" aria-label="Close dialog">✕</button>
+            </div>
+        </div>
+
+        <div id="model-options-list" class="model-options-list" role="listbox" aria-label="Select AI Model"></div>
+
+        <div class="model-dropdown-footer" id="model-dropdown-footer">
+            <button type="button" id="select-default-model-btn" class="model-default-footer-btn" disabled>
+                <svg class="model-star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+                <span id="default-model-footer-label">No default set</span>
+            </button>
+        </div>
     </div>
 
     <div id="image-lightbox" class="image-lightbox" role="dialog" aria-modal="true" aria-label="Generated image preview" hidden>

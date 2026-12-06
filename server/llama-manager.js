@@ -44,6 +44,40 @@ function parseQuantization(filename) {
 }
 
 /**
+ * Extracts a parameter count in billions (e.g. 4, 8, 56, 0.36, 1000) from a model name or filename.
+ */
+function parseParameterBillions(text) {
+  const str = String(text || "");
+  if (!str) return null;
+
+  const moeMatch = str.match(/(?:^|[-_./\s])(\d+)\s*x\s*(\d+(?:\.\d+)?)\s*b(?=$|[-_./\s])/i);
+  if (moeMatch) {
+    const val = Number(moeMatch[1]) * Number(moeMatch[2]);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
+
+  const trillionMatch = str.match(/(?:^|[-_./\s])(\d+(?:\.\d+)?)\s*t(?=$|[-_./\s])/i);
+  if (trillionMatch) {
+    const val = Number(trillionMatch[1]) * 1000;
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
+
+  const billionMatch = str.match(/(?:^|[-_./\s])e?(\d+(?:\.\d+)?)\s*b(?=$|[-_./\s])/i);
+  if (billionMatch) {
+    const val = Number(billionMatch[1]);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
+
+  const millionMatch = str.match(/(?:^|[-_./\s])(\d+(?:\.\d+)?)\s*m(?=$|[-_./\s])/i);
+  if (millionMatch) {
+    const val = Number(millionMatch[1]) / 1000;
+    return Number.isFinite(val) && val > 0 ? val : null;
+  }
+
+  return null;
+}
+
+/**
  * Groups .gguf files inside a directory into runnable model entries and an optional mmproj file.
  */
 function collectModelsFromFiles(dirPath, files, fsLib, nameBuilder) {
@@ -111,13 +145,17 @@ function collectModelsFromFiles(dirPath, files, fsLib, nameBuilder) {
     });
   }
 
-  return entries.map((entry, _idx, all) => ({
-    name: nameBuilder(entry, all.length),
-    path: entry.path,
-    mmprojPath: entry.mmprojPath,
-    size: entry.size,
-    quantization_level: entry.quantization_level,
-  }));
+  return entries.map((entry, _idx, all) => {
+    const name = nameBuilder(entry, all.length);
+    return {
+      name,
+      path: entry.path,
+      mmprojPath: entry.mmprojPath,
+      size: entry.size,
+      quantization_level: entry.quantization_level,
+      parameter_billions: parseParameterBillions(name) ?? parseParameterBillions(entry.filename),
+    };
+  });
 }
 
 /**
@@ -518,6 +556,7 @@ function createLlamaManager(options = {}) {
       name: m.name,
       size: m.size,
       quantization_level: m.quantization_level,
+      parameter_billions: m.parameter_billions ?? null,
       has_mmproj: Boolean(m.mmprojPath),
       active: m.name === activeModelName,
       is_default: m.name === defaultModel,
@@ -964,4 +1003,5 @@ function createLlamaManager(options = {}) {
 module.exports = {
   createLlamaManager,
   discoverVaultModels,
+  parseParameterBillions,
 };

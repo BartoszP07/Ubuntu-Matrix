@@ -257,6 +257,11 @@ function CloseAnyOpenOverlay() {
     if (typeof ClosePlayitLogsOverlay === "function" && playit_logs && playit_logs.classList.contains("appear")) {
         ClosePlayitLogsOverlay();
     }
+
+    const model_picker = document.getElementById("model-picker-overlay");
+    if (typeof CloseModelOverlay === "function" && model_picker && model_picker.classList.contains("appear")) {
+        CloseModelOverlay();
+    }
 }
 
 const backdrop_shadow = document.getElementById("overlay-shadow");

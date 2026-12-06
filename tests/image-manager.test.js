@@ -110,6 +110,8 @@ test("Image Manager: discovers image checkpoints, generates PNGs via SSE/JSON, a
   assert.equal(disc.models[0].name, "dreamshaper-xl-v2-turbo");
   assert.equal(disc.models[0].kind, "image");
   assert.equal(disc.models[0].architecture, "SDXL");
+  assert.equal(disc.models[0].parameter_billions, 2.6);
+  assert.equal(disc.models[0].parameter_estimated, true);
   assert.equal(disc.models[0].default_steps, 4);
   assert.equal(disc.models[0].default_cfg, 2.0);
 
@@ -281,4 +283,44 @@ test("Image Manager: discovers image checkpoints, generates PNGs via SSE/JSON, a
   assert.equal(delRes.status, 200);
   assert.equal(fs.existsSync(path.join(outputDir, targetFile)), false);
   assert.equal(fs.existsSync(path.join(outputDir, `${targetFile}.json`)), false);
+
+  // 7. LCM SD 1.5 checkpoint defaults to 4 steps, CFG 1.5, and --sampling-method lcm
+  const lcmDir = path.join(vaultDir, "lcm-dreamshaper-v7-sd15");
+  fs.mkdirSync(lcmDir, { recursive: true });
+  fs.writeFileSync(path.join(lcmDir, "LCM_Dreamshaper_v7_4k.safetensors"), "weights", "utf8");
+  const lcmMeta = discoverImageModels(vaultDir).models.find(
+    (m) => m.name === "lcm-dreamshaper-v7-sd15"
+  );
+  assert.ok(lcmMeta);
+  assert.equal(lcmMeta.architecture, "SD");
+  assert.equal(lcmMeta.parameter_billions, 0.9);
+  assert.equal(lcmMeta.parameter_estimated, true);
+  assert.equal(lcmMeta.default_steps, 4);
+  assert.equal(lcmMeta.default_cfg, 1.5);
+  assert.equal(lcmMeta.sampling_method, "lcm");
+
+  const lcmGenRes = await invokeApp(app, "POST", "/api/helper/generate-image", {
+    prompt: "LCM fast render",
+    model: "lcm-dreamshaper-v7-sd15",
+  });
+  assert.equal(lcmGenRes.status, 200);
+  const lcmArgs = sdSpawnCalls[sdSpawnCalls.length - 1].args;
+  assert.equal(lcmArgs[lcmArgs.indexOf("--sampling-method") + 1], "lcm");
+  assert.equal(lcmArgs[lcmArgs.indexOf("--steps") + 1], "4");
+  assert.equal(lcmArgs[lcmArgs.indexOf("--cfg-scale") + 1], "1.5");
+
+  // 8. sd-turbo checkpoint defaults to 4 steps and CFG 1.0
+  const sdTurboDir = path.join(vaultDir, "sd-turbo");
+  fs.mkdirSync(sdTurboDir, { recursive: true });
+  fs.writeFileSync(path.join(sdTurboDir, "sd_turbo.safetensors"), "weights", "utf8");
+  const sdTurboMeta = discoverImageModels(vaultDir).models.find(
+    (m) => m.name === "sd-turbo"
+  );
+  assert.ok(sdTurboMeta);
+  assert.equal(sdTurboMeta.architecture, "SD");
+  assert.equal(sdTurboMeta.parameter_billions, 0.9);
+  assert.equal(sdTurboMeta.parameter_estimated, true);
+  assert.equal(sdTurboMeta.default_steps, 4);
+  assert.equal(sdTurboMeta.default_cfg, 1.0);
+  assert.equal(sdTurboMeta.sampling_method, "euler_a");
 });

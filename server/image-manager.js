@@ -2,11 +2,35 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const { parseParameterBillions } = require("./llama-manager");
 
 const IMAGE_EXT_PATTERN = /\.(safetensors|ckpt)$/i;
 const SAFE_IMAGE_FILENAME = /^[a-zA-Z0-9_-]+\.png$/;
 const IGNORED_SUBDIRS = new Set(["modelfiles", "generated-images"]);
 const MAX_GALLERY_ITEMS = 50;
+
+function resolveImageParameters(combined, architecture) {
+  const explicit = parseParameterBillions(combined);
+  if (explicit !== null) {
+    return { parameter_billions: explicit, parameter_estimated: false };
+  }
+  if (/flux/i.test(combined)) {
+    return { parameter_billions: 12, parameter_estimated: true };
+  }
+  if (/sd3(?:\.5)?[-_\s]*large/i.test(combined)) {
+    return { parameter_billions: 8, parameter_estimated: true };
+  }
+  if (/sd3(?:\.5)?[-_\s]*medium/i.test(combined)) {
+    return { parameter_billions: 2.5, parameter_estimated: true };
+  }
+  if (architecture === "SDXL") {
+    return { parameter_billions: 2.6, parameter_estimated: true };
+  }
+  if (architecture === "SD") {
+    return { parameter_billions: 0.9, parameter_estimated: true };
+  }
+  return { parameter_billions: null, parameter_estimated: false };
+}
 
 function buildImageModelEntry(name, filePath, filename, fsLib) {
   let size = null;
@@ -20,6 +44,9 @@ function buildImageModelEntry(name, filePath, filename, fsLib) {
   const format = /\.ckpt$/i.test(filename) ? "CKPT" : "SAFETENSORS";
   const architecture = /xl|sdxl/i.test(combined) ? "SDXL" : "SD";
   const isTurbo = /turbo|lightning/i.test(combined);
+  const isSdTurbo = /\bsd[-_]?turbo\b/i.test(combined);
+  const isLcm = /(?:^|[-_/\s])lcm(?:[-_/\s]|$)/i.test(combined);
+  const paramInfo = resolveImageParameters(combined, architecture);
 
   return {
     name,
@@ -28,9 +55,11 @@ function buildImageModelEntry(name, filePath, filename, fsLib) {
     kind: "image",
     format,
     architecture,
-    default_steps: isTurbo ? 4 : 16,
-    default_cfg: isTurbo ? 2.0 : 7.0,
-    sampling_method: "euler_a",
+    parameter_billions: paramInfo.parameter_billions,
+    parameter_estimated: paramInfo.parameter_estimated,
+    default_steps: isTurbo || isLcm ? 4 : 16,
+    default_cfg: isSdTurbo ? 1.0 : isLcm ? 1.5 : isTurbo ? 2.0 : 7.0,
+    sampling_method: isLcm ? "lcm" : "euler_a",
   };
 }
 
@@ -191,6 +220,8 @@ function createImageManager(options = {}) {
       kind: "image",
       format: m.format,
       architecture: m.architecture,
+      parameter_billions: m.parameter_billions ?? null,
+      parameter_estimated: Boolean(m.parameter_estimated),
       default_steps: m.default_steps,
       default_cfg: m.default_cfg,
       active: m.name === activeModelName,
