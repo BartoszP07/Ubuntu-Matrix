@@ -45,6 +45,9 @@ function HideAllSections(){
     storage_button.classList.remove("active");
     details_button.classList.remove("active");
     helper_button.classList.remove("active");
+    if (typeof OnDetailsPageHidden === "function") {
+        OnDetailsPageHidden();
+    }
     side_bar.classList.remove("appear");
     menu_btn.classList.remove("disappear");
 }
@@ -117,6 +120,9 @@ details_button.addEventListener("click", function(){
     ShowSection(details_section);
     current_page = "details";
     details_button.classList.add("active");
+    if (typeof OnDetailsPageShown === "function") {
+        OnDetailsPageShown();
+    }
 })
 
 // Show the helper page

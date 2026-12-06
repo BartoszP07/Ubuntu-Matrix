@@ -502,18 +502,50 @@
                     <h1 class="main-titles">System Details</h1>
                     <p class="section-subtitle">Real-time hardware and operating system telemetry</p>
                 </div>
-                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live</span>
+                <div class="details-controls">
+                    <span id="details-status-pill" class="live-pill" aria-live="polite">
+                        <span id="details-status-dot" class="live-dot is-warming" aria-hidden="true"></span>
+                        <span id="details-status-text">Warming up</span>
+                    </span>
+                    <select id="details-interval-select" class="storage-select details-select" aria-label="Telemetry refresh interval">
+                        <option value="2000" selected>2s</option>
+                        <option value="5000">5s</option>
+                        <option value="10000">10s</option>
+                    </select>
+                    <button type="button" id="details-pause-btn" class="details-ctrl-btn">Pause</button>
+                    <button type="button" id="details-refresh-btn" class="details-ctrl-btn">Refresh</button>
+                    <button type="button" id="details-copy-btn" class="details-ctrl-btn">Copy specs</button>
+                </div>
             </header>
+
+            <div id="details-status-banner" class="details-banner" role="status" hidden>
+                <span id="details-banner-text">Collecting system telemetry...</span>
+                <button type="button" id="details-retry-btn" class="details-ctrl-btn">Retry</button>
+            </div>
 
             <div id="top-data-bar">
                 <div class="top-stat">
-                    <span class="top-stat-label">System Uptime</span>
-                    <p id="uptime-txt" class="bar-text">Uptime: loading</p>
+                    <span class="top-stat-label">Host</span>
+                    <p id="host-txt" class="bar-text">--</p>
+                    <p id="host-sub-txt" class="top-stat-sub">--</p>
                 </div>
                 <div class="top-stat-divider" aria-hidden="true"></div>
                 <div class="top-stat">
-                    <span class="top-stat-label">Active Processes</span>
-                    <p id="processes-txt" class="bar-text">Processes: loading</p>
+                    <span class="top-stat-label">System Uptime</span>
+                    <p id="uptime-txt" class="bar-text">--</p>
+                    <p id="boot-time-txt" class="top-stat-sub">--</p>
+                </div>
+                <div class="top-stat-divider" aria-hidden="true"></div>
+                <div class="top-stat">
+                    <span class="top-stat-label">Load Average</span>
+                    <p id="load-avg-txt" class="bar-text">--</p>
+                    <p id="load-avg-sub-txt" class="top-stat-sub">1m / 5m / 15m</p>
+                </div>
+                <div class="top-stat-divider" aria-hidden="true"></div>
+                <div class="top-stat">
+                    <span class="top-stat-label">Processes</span>
+                    <p id="processes-txt" class="bar-text">--</p>
+                    <p id="processes-sub-txt" class="top-stat-sub">--</p>
                 </div>
             </div>
 
@@ -526,6 +558,7 @@
                             <p class="partition-title">Model</p>
                             <div class="data-partition-holder mobile-text-size">
                                 <p id="cpu-model" class="data-text">Loading...</p>
+                                <p id="cpu-speed" class="data-text data-muted">--</p>
                             </div>
                         </div>
 
@@ -546,29 +579,76 @@
                             </div>
                         </div>
 
-                        <div id="cpi-temp-div" class="data-partition">
+                        <div id="cpu-temp-div" class="data-partition">
                             <p class="partition-title">Temp</p>
                             <div id="cpu-temp-progress" class="circular-progress">
                                 <div id="cpu-temp-inner-circle" class="progress-inner-circle">
-                                    <p id="cpu-temp">0°</p>
+                                    <p id="cpu-temp">--</p>
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card-subpanel">
+                        <div class="subpanel-header">
+                            <span class="partition-title">Per-Core Load</span>
+                        </div>
+                        <div id="cpu-cores-bars" class="core-bars-grid"></div>
+                    </div>
+
+                    <div class="card-subpanel">
+                        <div class="sparkline-header">
+                            <span class="partition-title">Load History</span>
+                            <span id="cpu-history-meta" class="sparkline-meta">--</span>
+                        </div>
+                        <div id="cpu-sparkline" class="sparkline-box" aria-hidden="true"></div>
                     </div>
                 </article>
 
                 <article class="data-article" id="mem-article">
                     <h3 class="data-title">Memory</h3>
-                    <div class="mem-meta">
-                        <p id="total-memory">Total: --</p>
-                        <p id="used-memory">Used: --</p>
-                    </div>
-                    <div id="mem-data-div">
-                        <div id="mem-usage-progress" class="circular-progress">
-                            <div id="mem-usage-inner-circle" class="progress-inner-circle">
-                                <p id="mem-usage">0%</p>
+                    <div class="mem-top-row">
+                        <div id="mem-data-div">
+                            <div id="mem-usage-progress" class="circular-progress">
+                                <div id="mem-usage-inner-circle" class="progress-inner-circle">
+                                    <p id="mem-usage">0%</p>
+                                </div>
                             </div>
                         </div>
+                        <div class="mem-meta">
+                            <p id="total-memory">Total: --</p>
+                            <p id="used-memory">Used: --</p>
+                        </div>
+                    </div>
+
+                    <div class="card-subpanel">
+                        <div class="sparkline-header">
+                            <span class="partition-title">RAM Breakdown</span>
+                            <span id="mem-legend" class="sparkline-meta">--</span>
+                        </div>
+                        <div class="mem-segment-track">
+                            <div id="mem-seg-used" class="mem-segment-used" style="width: 0%"></div>
+                            <div id="mem-seg-cache" class="mem-segment-cache" style="width: 0%"></div>
+                            <div id="mem-seg-free" class="mem-segment-free" style="width: 100%"></div>
+                        </div>
+                    </div>
+
+                    <div class="card-subpanel">
+                        <div class="sparkline-header">
+                            <span id="swap-label" class="partition-title">Swap</span>
+                            <span id="swap-meta" class="sparkline-meta">--</span>
+                        </div>
+                        <div class="swap-bar-track">
+                            <div id="swap-bar-fill" class="swap-bar-fill" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div class="card-subpanel">
+                        <div class="sparkline-header">
+                            <span class="partition-title">Memory History</span>
+                            <span id="mem-history-meta" class="sparkline-meta">--</span>
+                        </div>
+                        <div id="mem-sparkline" class="sparkline-box" aria-hidden="true"></div>
                     </div>
                 </article>
 
@@ -578,8 +658,13 @@
                         <div class="data-partition">
                             <p class="partition-title">Interface</p>
                             <div class="data-partition-holder mobile-text-size">
-                                <p id="network-ip4" class="data-text">Ip4: --</p>
-                                <p id="network-type" class="data-text">Type: --</p>
+                                <p id="network-iface-name" class="data-text">--</p>
+                                <div class="ip-copy-row">
+                                    <p id="network-ip4" class="data-text">IPv4: --</p>
+                                    <button type="button" id="copy-ip-btn" class="copy-chip-btn" hidden>Copy</button>
+                                </div>
+                                <p id="network-type" class="data-text data-muted">Type: --</p>
+                                <p id="network-speed" class="data-text data-muted">Link: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
@@ -605,23 +690,40 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="card-subpanel">
+                        <div class="subpanel-header">
+                            <span class="partition-title">Active Interfaces</span>
+                        </div>
+                        <div id="network-interfaces-list" class="iface-list"></div>
+                    </div>
+
+                    <div class="card-subpanel">
+                        <div class="sparkline-header">
+                            <span class="partition-title">Traffic History</span>
+                            <span id="net-history-meta" class="sparkline-meta">--</span>
+                        </div>
+                        <div id="net-sparkline" class="sparkline-box" aria-hidden="true"></div>
+                    </div>
                 </article>
 
                 <article class="data-article" id="power-article">
                     <h3 class="data-title">Power</h3>
-                    <div class="data-grid">
+                    <div id="power-grid" class="data-grid">
                         <div class="data-partition">
                             <p class="partition-title">Capacity</p>
                             <div class="data-partition-holder mobile-text-size">
                                 <p class="data-text" id="max-capacity">Max: --</p>
                                 <p class="data-text" id="current-capacity">Current: --</p>
+                                <p class="data-text data-muted" id="battery-extra">--</p>
                             </div>
                         </div>
 
                         <div class="data-partition">
-                            <p class="partition-title">Charging</p>
+                            <p class="partition-title">Status</p>
                             <div class="data-partition-holder">
-                                <p class="data-text" id="charging-txt">--</p>
+                                <span class="power-badge none" id="charging-txt">--</span>
+                                <p class="data-text data-muted" id="power-meta">--</p>
                             </div>
                         </div>
 
@@ -643,6 +745,10 @@
                             </div>
                         </div>
                     </div>
+                    <div id="power-no-battery" class="power-no-battery" hidden>
+                        <span class="power-badge ac">AC Powered</span>
+                        <p class="data-text data-muted">No battery detected on this host.</p>
+                    </div>
                 </article>
 
                 <article class="data-article" id="gpu-article">
@@ -652,26 +758,29 @@
                             <p class="partition-title">Model</p>
                             <div class="data-partition-holder mobile-text-size">
                                 <p class="data-text" id="gpu-model">Loading...</p>
+                                <p class="data-text data-muted" id="gpu-vram">--</p>
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">Clocks</p>
+                            <p class="partition-title">Clocks &amp; Load</p>
                             <div class="data-partition-holder mobile-text-size">
                                 <p class="data-text" id="clock-speed">Clock: --</p>
                                 <p class="data-text" id="memory-speed">Memory: --</p>
+                                <p class="data-text data-muted" id="gpu-util">Load: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">Power</p>
+                            <p class="partition-title">Power &amp; Bus</p>
                             <div class="data-partition-holder">
                                 <p class="data-text" id="gpu-power">--</p>
+                                <p class="data-text data-muted" id="gpu-bus">--</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">Temp</p>
                             <div id="gpu-temp-progress" class="circular-progress">
                                 <div id="gpu-temp-inner-circle" class="progress-inner-circle">
-                                    <p id="gpu-temp">0°</p>
+                                    <p id="gpu-temp">--</p>
                                 </div>
                             </div>
                         </div>
@@ -689,17 +798,17 @@
                             </div>
                         </div>
                         <div class="data-partition">
-                            <p class="partition-title">Motherboard</p>
+                            <p class="partition-title">Hardware</p>
                             <div class="data-partition-holder mobile-tiny-text-size smaller-text">
-                                <p class="data-text" id="motherboard-manufacturer">Manufacturer: --</p>
+                                <p class="data-text" id="motherboard-manufacturer">Vendor: --</p>
                                 <p class="data-text" id="motherboard-model">Model: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
                             <p class="partition-title">OS</p>
                             <div class="data-partition-holder mobile-text-size smaller-text">
-                                <p class="data-text" id="os-build">Build: --</p>
                                 <p class="data-text" id="os-distro">Distro: --</p>
+                                <p class="data-text" id="os-build">Build: --</p>
                             </div>
                         </div>
                         <div class="data-partition">
@@ -712,37 +821,40 @@
                     </div>
                 </article>
 
-                <article class="data-article" id="disk-article" style="display:none;">
-                    <h3 class="data-title">Disk</h3>
-                    <div class="data-grid">
-                        <div class="data-partition">
-                            <p class="partition-title">Name</p>
-                            <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="disk-name">Name: --</p>
-                            </div>
+                <article class="data-article data-article-wide" id="storage-details-article">
+                    <div class="wide-card-header">
+                        <h3 class="data-title">Storage &amp; Filesystems</h3>
+                        <span id="disks-count-badge" class="disk-badge">--</span>
+                    </div>
+                    <div id="disks-grid" class="disks-grid"></div>
+                </article>
+
+                <article class="data-article data-article-wide" id="processes-article">
+                    <div class="processes-header-row">
+                        <h3 class="data-title">Top Processes</h3>
+                        <div class="proc-sort-group" role="group" aria-label="Sort processes by">
+                            <button type="button" id="proc-sort-cpu" class="proc-sort-btn active">By CPU</button>
+                            <button type="button" id="proc-sort-mem" class="proc-sort-btn">By Memory</button>
                         </div>
-                        <div class="data-partition">
-                            <p class="partition-title">Type</p>
-                            <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="disk-type">Type: --</p>
-                            </div>
-                        </div>
-                        <div class="data-partition">
-                            <p class="partition-title">Size</p>
-                            <div class="data-partition-holder mobile-text-size">
-                                <p class="data-text" id="disk-size">Size: --</p>
-                            </div>
-                        </div>
-                        <div class="data-partition">
-                            <p class="partition-title">Used</p>
-                            <div class="data-partition-holder mobile-text-size">
-                                <div id="disk-used-progress" class="circular-progress">
-                                    <div id="disk-used-inner-circle" class="progress-inner-circle">
-                                        <p id="disk-used">0%</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                    </div>
+                    <div class="processes-table-wrap">
+                        <table class="processes-table">
+                            <thead>
+                                <tr>
+                                    <th>PID</th>
+                                    <th>Process</th>
+                                    <th>User</th>
+                                    <th>State</th>
+                                    <th class="num-col">CPU</th>
+                                    <th class="num-col">Memory</th>
+                                </tr>
+                            </thead>
+                            <tbody id="processes-tbody">
+                                <tr>
+                                    <td colspan="6" class="proc-empty-cell">Waiting for process telemetry...</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </article>
             </div>

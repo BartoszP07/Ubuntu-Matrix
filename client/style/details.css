@@ -6,15 +6,114 @@
     align-items: stretch;
 }
 
+/* Header Controls */
+.details-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.details-select {
+    min-height: 2.15rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.8rem;
+}
+
+.details-ctrl-btn {
+    min-height: 2.15rem;
+    padding: 0.35rem 0.78rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-light-strong);
+    background-color: var(--bg-canvas-elevated);
+    color: var(--text-on-light);
+    font-size: 0.8rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.details-ctrl-btn:hover {
+    background-color: #ffffff;
+    border-color: var(--accent-colour);
+}
+
+.details-ctrl-btn:active {
+    transform: scale(0.98);
+}
+
+.details-ctrl-btn.is-active {
+    background-color: var(--accent-colour);
+    border-color: var(--accent-colour);
+    color: #ffffff;
+}
+
+.details-ctrl-btn.is-copied {
+    background-color: rgba(34, 197, 94, 0.14);
+    border-color: rgba(34, 197, 94, 0.45);
+    color: #15803d;
+}
+
+.live-dot.is-live {
+    background-color: var(--status-online);
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+.live-dot.is-paused {
+    background-color: #71717a;
+}
+
+.live-dot.is-warming {
+    background-color: var(--status-errored);
+}
+
+.live-dot.is-error {
+    background-color: var(--status-offline);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+/* Inline Status / Error Banner */
+.details-banner {
+    width: 100%;
+    max-width: 82rem;
+    margin: 0 auto 1.15rem;
+    padding: 0.75rem 1.05rem;
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background-color: rgba(245, 158, 11, 0.1);
+    color: var(--text-on-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    font-size: 0.86rem;
+    font-weight: 500;
+}
+
+.details-banner.is-error {
+    border-color: rgba(239, 68, 68, 0.4);
+    background-color: rgba(239, 68, 68, 0.1);
+}
+
+.details-banner[hidden] {
+    display: none;
+}
+
+/* Top Telemetry Summary Bar */
 #top-data-bar {
     width: 100%;
     max-width: 82rem;
     margin: 0 auto 1.35rem;
     padding: 1rem 1.35rem;
     display: flex;
-    align-items: center;
+    align-items: stretch;
     justify-content: space-between;
-    gap: 1.5rem;
+    gap: 1.25rem;
     background-color: var(--bg-surface);
     border: 1px solid var(--border-dark);
     border-left: 3px solid var(--accent-colour);
@@ -25,12 +124,14 @@
 .top-stat {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 0.2rem;
     flex: 1;
+    min-width: 0;
 }
 
 .top-stat-label {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -39,7 +140,7 @@
 
 .top-stat-divider {
     width: 1px;
-    height: 2.25rem;
+    align-self: stretch;
     background-color: var(--border-dark-strong);
     flex-shrink: 0;
 }
@@ -47,17 +148,31 @@
 .bar-text {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 600;
     color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
+.top-stat-sub {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+    color: var(--text-on-dark-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Main Cards Grid */
 #data-div {
     width: 100%;
     max-width: 82rem;
     margin: 0 auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(23rem, 1fr));
     gap: 1.15rem;
 }
 
@@ -72,6 +187,28 @@
     color: var(--text-on-dark);
     box-shadow: var(--shadow-card);
     min-height: 19.5rem;
+    min-width: 0;
+}
+
+.data-article-wide {
+    grid-column: 1 / -1;
+    min-height: auto;
+}
+
+.wide-card-header,
+.processes-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--border-dark);
+}
+
+.wide-card-header .data-title,
+.processes-header-row .data-title {
+    padding-bottom: 0;
+    border-bottom: none;
 }
 
 .data-title {
@@ -138,7 +275,7 @@
 .data-text {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     line-height: 1.4;
     color: #f4f4f5;
     overflow-wrap: break-word;
@@ -146,22 +283,28 @@
     max-width: 100%;
 }
 
+.data-muted {
+    font-size: 0.74rem;
+    color: var(--text-on-dark-muted);
+}
+
 .smaller-text p {
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     line-height: 1.4;
 }
 
 /* Circular Telemetry Gauges */
 .circular-progress {
     margin: auto;
-    width: 4.75rem;
-    height: 4.75rem;
+    width: 4.85rem;
+    height: 4.85rem;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: conic-gradient(var(--accent-colour) 0deg, #101012 0deg);
+    background: conic-gradient(var(--accent-bright) 0deg, #2d2d33 0deg);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    transition: background var(--dur-base) var(--ease-out);
 }
 
 .progress-inner-circle {
@@ -177,41 +320,136 @@
 .progress-inner-circle p {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 0.88rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: #ffffff;
     text-align: center;
+    white-space: nowrap;
 }
 
-/* Memory Card Specifics */
-.mem-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.65rem 0.8rem;
+.progress-inner-circle p.is-na {
+    font-size: 0.76rem;
+    color: var(--text-on-dark-muted);
+}
+
+/* Card Subpanels (Per-Core, Memory Breakdown, Interfaces, Sparklines) */
+.card-subpanel {
     background-color: var(--bg-surface-raised);
     border: 1px solid var(--border-dark);
     border-radius: var(--radius-md);
+    padding: 0.7rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.subpanel-header,
+.sparkline-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.sparkline-meta {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.73rem;
+    color: var(--text-on-dark-muted);
+    white-space: nowrap;
+}
+
+.sparkline-box {
+    width: 100%;
+    height: 2.75rem;
+    display: flex;
+    align-items: center;
+}
+
+.sparkline-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+}
+
+/* Per-Core CPU Bars */
+.core-bars-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem 0.75rem;
+}
+
+.core-bar-row {
+    display: grid;
+    grid-template-columns: 2.3rem 1fr 2.4rem;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+}
+
+.core-bar-label {
+    color: var(--text-on-dark-muted);
+}
+
+.core-bar-val {
+    text-align: right;
+    color: #f4f4f5;
+}
+
+.core-bar-track {
+    height: 0.42rem;
+    border-radius: 999px;
+    background-color: #2d2d33;
+    overflow: hidden;
+}
+
+.core-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width var(--dur-base) var(--ease-out);
+}
+
+/* Memory Card Specifics */
+.mem-top-row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+}
+
+.mem-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    flex: 1;
+    min-width: 0;
 }
 
 .mem-meta p {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 0.84rem;
+    font-size: 0.8rem;
     color: #e4e4e7;
+    overflow-wrap: break-word;
 }
 
 #mem-data-div {
-    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem 0;
+    flex-shrink: 0;
 }
 
 #mem-usage-progress {
-    width: 8.75rem;
-    height: 8.75rem;
+    width: 5.75rem;
+    height: 5.75rem;
 }
 
 #mem-usage-progress .progress-inner-circle {
@@ -219,25 +457,395 @@
 }
 
 #mem-usage-progress p {
-    font-size: 1.75rem;
+    font-size: 1.15rem;
     font-weight: 700;
 }
 
-/* Disk dynamically created mount paths can be long */
-.disk-article .data-text {
+.mem-segment-track,
+.swap-bar-track {
+    width: 100%;
+    height: 0.55rem;
+    border-radius: 999px;
+    background-color: #2d2d33;
+    overflow: hidden;
+    display: flex;
+}
+
+.mem-segment-used {
+    background-color: var(--accent-bright);
+    height: 100%;
+    transition: width var(--dur-base) var(--ease-out);
+}
+
+.mem-segment-cache {
+    background-color: #f59e0b;
+    height: 100%;
+    transition: width var(--dur-base) var(--ease-out);
+}
+
+.mem-segment-free {
+    background-color: transparent;
+    height: 100%;
+}
+
+.swap-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--status-launching);
+    transition: width var(--dur-base) var(--ease-out);
+}
+
+/* Network Interfaces & Copy Chip */
+.ip-copy-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    max-width: 100%;
+}
+
+.iface-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.iface-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.55rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-dark-strong);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: #e4e4e7;
+    max-width: 100%;
+}
+
+.iface-chip-name {
+    color: var(--text-on-dark-muted);
+    font-weight: 600;
+}
+
+.copy-chip-btn {
+    padding: 0.14rem 0.45rem;
+    border-radius: 4px;
+    border: 1px solid var(--border-dark-strong);
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #f4f4f5;
+    font-family: var(--font-sans);
+    font-size: 0.68rem;
+    font-weight: 600;
+    transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.copy-chip-btn:hover {
+    background-color: var(--accent-colour);
+    border-color: var(--accent-colour);
+}
+
+.copy-chip-btn.is-copied {
+    background-color: rgba(34, 197, 94, 0.22);
+    border-color: rgba(34, 197, 94, 0.55);
+    color: #86efac;
+}
+
+/* Power Status Pill & AC Fallback */
+.power-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.24rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    border: 1px solid var(--border-dark-strong);
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #f4f4f5;
+}
+
+.power-badge.charging {
+    background-color: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.42);
+    color: #86efac;
+}
+
+.power-badge.ac {
+    background-color: rgba(6, 182, 212, 0.16);
+    border-color: rgba(6, 182, 212, 0.42);
+    color: #67e8f9;
+}
+
+.power-badge.discharging {
+    background-color: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fcd34d;
+}
+
+.power-badge.none {
+    color: var(--text-on-dark-muted);
+}
+
+.power-no-battery {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 1.5rem;
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    text-align: center;
+}
+
+.power-no-battery[hidden] {
+    display: none;
+}
+
+/* Storage & Filesystems Card */
+.disks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    gap: 0.85rem;
+}
+
+.disk-card {
+    background-color: var(--bg-surface-raised);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+.disk-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.disk-card-name {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #ffffff;
     overflow-wrap: anywhere;
 }
 
-@media (max-width: 768px) {
+.disk-card-mount {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--text-on-dark-muted);
+    overflow-wrap: anywhere;
+}
+
+.disk-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.disk-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--border-dark-strong);
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: #e4e4e7;
+    white-space: nowrap;
+}
+
+.disk-badge.is-ok {
+    background-color: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.42);
+    color: #86efac;
+}
+
+.disk-badge.is-warn {
+    background-color: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fcd34d;
+}
+
+.disk-badge.is-fail {
+    background-color: rgba(239, 68, 68, 0.18);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+}
+
+.disk-bar-track {
+    width: 100%;
+    height: 0.5rem;
+    border-radius: 999px;
+    background-color: #2d2d33;
+    overflow: hidden;
+}
+
+.disk-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width var(--dur-base) var(--ease-out);
+}
+
+.disk-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+    color: var(--text-on-dark-muted);
+}
+
+/* Top Processes Table */
+.proc-sort-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.proc-sort-btn {
+    padding: 0.28rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-dark-strong);
+    background-color: var(--bg-surface-raised);
+    color: var(--text-on-dark-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.proc-sort-btn:hover {
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.proc-sort-btn.active {
+    background-color: var(--accent-colour);
+    border-color: var(--accent-colour);
+    color: #ffffff;
+}
+
+.processes-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface-raised);
+}
+
+.processes-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.78rem;
+}
+
+.processes-table th,
+.processes-table td {
+    padding: 0.55rem 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border-dark);
+    white-space: nowrap;
+}
+
+.processes-table th {
+    font-family: var(--font-sans);
+    font-size: 0.71rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-on-dark-muted);
+    background-color: rgba(0, 0, 0, 0.16);
+}
+
+.processes-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.processes-table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+.processes-table th.num-col,
+.processes-table td.num-col {
+    text-align: right;
+}
+
+.proc-name-cell {
+    max-width: 18rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.proc-meter-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.45rem;
+}
+
+.proc-meter-track {
+    width: 3.25rem;
+    height: 0.36rem;
+    border-radius: 999px;
+    background-color: #2d2d33;
+    overflow: hidden;
+}
+
+.proc-meter-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+
+.proc-empty-cell {
+    text-align: center !important;
+    color: var(--text-on-dark-muted);
+    padding: 1.25rem !important;
+}
+
+@media (max-width: 1024px) {
     #top-data-bar {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.85rem;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem 1.25rem;
     }
 
     .top-stat-divider {
+        display: none;
+    }
+}
+
+@media (max-width: 768px) {
+    .details-controls {
         width: 100%;
-        height: 1px;
+    }
+
+    .details-ctrl-btn,
+    .details-select {
+        min-height: 2.75rem;
+    }
+
+    #top-data-bar {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
     }
 
     #data-div {
@@ -246,5 +854,22 @@
 
     .data-article {
         min-height: auto;
+    }
+
+    .core-bars-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .mem-top-row {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .disks-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .proc-sort-btn {
+        min-height: 2.5rem;
     }
 }

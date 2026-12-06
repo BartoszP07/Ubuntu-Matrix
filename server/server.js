@@ -3,7 +3,6 @@ require("dotenv").config();
 const express = require("express");
 const path = require("path");
 const fs = require("fs");
-const sysinfo = require("systeminformation");
 const multer = require("multer");
 const cors = require("cors");
 const os = require("os");
@@ -16,6 +15,7 @@ const { createCloudflareManager } = require("./cloudflare-manager");
 const { createStorageManager } = require("./storage-manager");
 const { createLlamaManager } = require("./llama-manager");
 const { createImageManager } = require("./image-manager");
+const { createSysinfoManager } = require("./sysinfo-manager");
 
 /**
  * Creates the configured Express application without binding a port or connecting to PM2 automatically.
@@ -90,6 +90,15 @@ function createApp(options = {}) {
   const storageManager = options.storageManager || createStorageManager({
     roots: options.storageRoots,
   });
+
+  const sysinfoManager = options.sysinfoManager || createSysinfoManager({
+    sysinfo: options.sysinfo,
+    os: options.os,
+    dynamicIntervalMs: options.sysinfoDynamicIntervalMs,
+    slowIntervalMs: options.sysinfoSlowIntervalMs,
+    historyLimit: options.sysinfoHistoryLimit,
+  });
+  app.locals.sysinfoManager = sysinfoManager;
 
   // PM2 -------------------------------------------------------------------------------------------------------------------
 
@@ -284,225 +293,28 @@ function createApp(options = {}) {
 
 // SYSTEM INFORMATION ----------------------------------------------------------------------------------------------------
 
-// Create cache varaibles to store the system information variables
-let static_sysinfo = {};
-let cached_sysinfo = {};
-
-// Pair disk data from array
-function PairDisks(diskData) {
-    // Separate the raw data into two distinct arrays
-    // Hardware has a 'name' property, partitions have an 'fs' property
-    const hardware = diskData.filter(item => item.name);
-    const partitions = diskData.filter(item => item.fs);
-    
-    const paired_drives = [];
-
-    // Loop through each physical drive and find its matching partition
-    hardware.forEach(drive => {
-        let closest_partition = null;
-        let smallest_difference = Infinity;
-
-        partitions.forEach(partition => {
-            // Calculate the size difference between the hardware and the partition
-            const sizeDiff = Math.abs(drive.size - partition.size);
-            
-            // If this is the closest size match we've seen so far, save it
-            if (sizeDiff < smallest_difference) {
-                smallest_difference = sizeDiff;
-                closest_partition = partition;
-            }
-        });
-
-        // Push the matched pair into our final array
-        paired_drives.push({
-            name: drive.name,
-            type: drive.type,
-            mount_point: closest_partition.fs,
-            total_size: drive.size,
-            used_percent: closest_partition.use,
-            available_space: closest_partition.available
-        });
-    });
-
-    return paired_drives;
-}
-
-// Fetch static hardware data
-async function initStaticData() {
-  try {
-    const system = await sysinfo.system();
-    const bios = await sysinfo.bios();
-    const os_info = await sysinfo.osInfo();
-    const cpu = await sysinfo.cpu();
-    const battery = await sysinfo.battery();
-
-    static_sysinfo = {
-      system: {
-        manufacturer: system.manufacturer,
-        model: system.model,
-        bios_version: bios.version,
-        bios_release_date: bios.releaseDate,
-        os_platform: os_info.platform,
-        os_distro: os_info.distro,
-        os_build: os_info.build,
-        os_kernel: os_info.kernel
-      },
-      cpu: {
-        model: cpu.brand,
-        cores: cpu.physicalCores,
-        threads: cpu.cores,
-        manufacturer: cpu.manufacturer,
-      },
-      battery: {
-        has_battery: battery.hasBattery,
-        max_capacity: battery.maxCapacity,
-      }
-    };
-  } catch (error) {
-    console.log(error);
-  }
-}
-
-// Fetch dynamic data continuously
-async function pollDynamicData() {
-  try {
-    const uptime = sysinfo.time().uptime;
-    const cpu_temperature = await sysinfo.cpuTemperature();
-    const cpu_load = await sysinfo.currentLoad();
-    const memory = await sysinfo.mem();
-    const battery = await sysinfo.battery();
-    const graphics = await sysinfo.graphics();
-    const processes = await sysinfo.processes();
-    const all_disks = await sysinfo.diskLayout();
-    const disk_sizes = await sysinfo.fsSize();
-    const network = await sysinfo.networkInterfaces();
-    const network_traffic = await sysinfo.networkStats();
-    const wifi = await sysinfo.wifiNetworks();
-
-    let disk_data = [];
-    all_disks.forEach(disk => {
-      const temp = {
-          name: disk.name,
-          size: disk.size,
-          status: disk.smartStatus,
-          temperature: disk.temperature,
-          type: disk.type,
-      };
-      disk_data.push(temp);
-    });
-
-    disk_sizes.forEach(disk => {
-      const temp = {
-        available: disk.available,
-        fs: disk.fs,
-        size: disk.size,
-        use: disk.use
-      };
-      disk_data.push(temp);
-    });
-
-    disk_data = PairDisks(disk_data);
-
-    let gpu_data = [];
-    graphics.controllers.forEach(gpu => {
-      const temp = {
-        temperature: gpu.temperatureGpu,
-        model: gpu.model,
-        power_draw: gpu.powerDraw,
-        clock: gpu.clockCore,
-        memory: gpu.clockMemory,
-      };
-      gpu_data.push(temp);
-    });
-
-    let network_data = [];
-    network.forEach(data => {
-      const temp = {
-        ip4: data.ip4,
-        type: data.type,
-        speed: data.speed,
-      };
-      network_data.push(temp);
-    });
-
-    let wifi_data = [];
-    wifi.forEach(data => {
-      const temp = {
-        ssid: data.ssid,
-        signal_level: data.signalLevel,
-        quality: data.quality,
-      };
-      wifi_data.push(temp);
-    });
-
-    let network_traffic_data= [];
-    network_traffic.forEach(data => {
-      if (data.iface !== "lo") {
-        const temp = {
-          interface: data.iface,
-          download_speed: (data.rx_sec / 1024 / 1024).toFixed(2),
-          upload_speed: (data.tx_sec / 1024 / 1024).toFixed(2),
-          total_downloaded: (data.rx_bytes / 1073741824).toFixed(2),
-          total_uploaded: (data.tx_bytes / 1073741824).toFixed(2)
-        };
-        network_traffic_data.push(temp);
-      }
-    });
-
-    // Update the global cache
-    cached_sysinfo = {
-      uptime: uptime,
-      cpu: {
-        ...static_sysinfo.cpu,
-        temp: cpu_temperature.main,
-        load: cpu_load.currentLoad,
-      },
-      memory: {
-        total_memory: memory.total,
-        free_memory: memory.free,
-        available_memory: memory.available,
-        buffers_cache_memory: memory.buffcache,
-      },
-      battery: {
-        ...static_sysinfo.battery,
-        current_capacity: battery.currentCapacity,
-        is_charging: battery.isCharging,
-        percent: battery.percent,
-        designed_capacity: battery.designedCapacity,
-      },
-      system: static_sysinfo.system,
-      graphics: gpu_data,
-      processes: processes.all,
-      disks: disk_data,
-      network: network_data,
-      wifi: wifi_data,
-      network_traffic: network_traffic_data,
-    };
-
-    // Restart the polling loop
-    setTimeout(pollDynamicData, 2000);
-  } catch (error) {
-    console.log(error);
-    // Keep loop alive if error occurs
-    setTimeout(pollDynamicData, 5000);
-  }
-}
-
 // Get system information
-app.get("/api/sysinfo", (req, res) => {
-  // Check if cache is ready
-  if (Object.keys(cached_sysinfo).length === 0) {
-    return res.status(503).json({ error: "Server warming up..." });
+app.get("/api/sysinfo", async (req, res) => {
+  try {
+    const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    const snapshot = wantsRefresh
+      ? await sysinfoManager.refreshNow()
+      : sysinfoManager.getSnapshot();
+
+    if (!snapshot) {
+      return res.status(503).json({ error: "Server warming up..." });
+    }
+
+    return res.status(200).json(snapshot);
+  } catch (error) {
+    console.error("Failed to fetch sysinfo:", error);
+    return res.status(500).json({ error: "Failed to fetch system information" });
   }
-  
-  res.status(200).json(cached_sysinfo);
 });
 
   // Initialize background workers when enabled
   if (options.enableSysinfo) {
-    initStaticData().then(() => {
-      pollDynamicData();
-    });
+    sysinfoManager.start();
   }
 
 // MULTER & STORAGE EXPLORER ---------------------------------------------------------------------------------------------
@@ -1067,6 +879,10 @@ function startServer(portOverride) {
   const shutdownLlama = () => {
     const manager = app.locals && app.locals.llamaManager;
     const imgManager = app.locals && app.locals.imageManager;
+    const sysManager = app.locals && app.locals.sysinfoManager;
+    if (sysManager) {
+      sysManager.stop();
+    }
     Promise.allSettled([
       manager ? manager.stopServer() : Promise.resolve(),
       imgManager ? imgManager.stopActive() : Promise.resolve(),
