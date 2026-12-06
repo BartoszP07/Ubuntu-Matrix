@@ -589,66 +589,88 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   assert.match(crashJson.error, /errored/);
 });
 
-test("Matrix Helper API: detects installed Ollama models, rejects Gemini cloud models, and runs local prompts", async () => {
+test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecycle, and handles chat", async (t) => {
   const env = createFakePm2Env();
-  let fetchMode = "ok";
-  let requestedUrl = null;
-  let spawnCalls = [];
-  let spawnBehavior = "success";
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), "ubuntu-matrix-vault-"));
+  t.after(() => {
+    fs.rmSync(vaultDir, { recursive: true, force: true });
+  });
 
-  const fakeFetch = async (url) => {
-    requestedUrl = url;
-    if (fetchMode === "network-error") {
-      throw new Error("connect ECONNREFUSED 127.0.0.1:11434");
-    }
-    if (fetchMode === "http-error") {
-      return { ok: false, status: 500, json: async () => ({}) };
-    }
-    if (fetchMode === "empty") {
-      return { ok: true, status: 200, json: async () => ({ models: [] }) };
-    }
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        models: [
-          {
-            name: "qwen3:8b",
-            size: 5200000000,
-            details: { parameter_size: "8B", quantization_level: "Q4_K_M", family: "qwen3" },
-          },
-          {
-            name: "llama3.2:3b",
-            size: 2000000000,
-            details: { parameter_size: "3.2B", quantization_level: "Q4_K_M", family: "llama" },
-          },
-        ],
-      }),
-    };
-  };
+  // Populate mock llm-vault: modelfiles (ignored), single GGUF + mmproj, 2-part sharded GGUF
+  fs.mkdirSync(path.join(vaultDir, "modelfiles"), { recursive: true });
+  fs.writeFileSync(path.join(vaultDir, "modelfiles", "Modelfile"), "FROM foo\n", "utf8");
+
+  const qwenDir = path.join(vaultDir, "qwen4-35b-a3b-abliterated");
+  fs.mkdirSync(qwenDir, { recursive: true });
+  fs.writeFileSync(path.join(qwenDir, "Qwen4-35B-A3B-Uncensored-i1-Q4_K_M.gguf"), "aaaa", "utf8");
+  fs.writeFileSync(path.join(qwenDir, "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"), "bb", "utf8");
+
+  const hermesDir = path.join(vaultDir, "hermes3-70b");
+  fs.mkdirSync(hermesDir, { recursive: true });
+  fs.writeFileSync(path.join(hermesDir, "Hermes-3-70B-Q4_K_M-00001-of-00002.gguf"), "12345", "utf8");
+  fs.writeFileSync(path.join(hermesDir, "Hermes-3-70B-Q4_K_M-00002-of-00002.gguf"), "67890", "utf8");
+
+  let spawnCalls = [];
+  let spawnMode = "ok";
+  let healthCalls = 0;
+  let chatRequests = [];
 
   const fakeSpawn = (cmd, args) => {
-    spawnCalls.push({ cmd, args });
     const proc = new EventEmitter();
     proc.stdin = new PassThrough();
     proc.stdout = new PassThrough();
     proc.stderr = new PassThrough();
+    proc.exitCode = null;
+    proc.signalCode = null;
+    proc.killed = false;
+    proc.kill = (sig) => {
+      proc.killed = true;
+      proc.signalCode = sig || "SIGTERM";
+      proc.exitCode = 0;
+      process.nextTick(() => proc.emit("exit", 0, sig || "SIGTERM"));
+      return true;
+    };
+    spawnCalls.push({ cmd, args, proc });
 
-    process.nextTick(() => {
-      if (spawnBehavior === "spawn-error") {
-        proc.emit("error", new Error("ENOENT"));
-        return;
-      }
-      if (spawnBehavior === "exit-error") {
-        proc.stderr.end("model not found");
-        proc.emit("close", 1);
-        return;
-      }
-      proc.stdout.end("Server looks healthy.\n");
-      proc.emit("close", 0);
-    });
-
+    if (spawnMode === "enoent") {
+      process.nextTick(() => {
+        const err = new Error("spawn llama-server ENOENT");
+        err.code = "ENOENT";
+        proc.emit("error", err);
+      });
+    } else if (spawnMode === "crash") {
+      process.nextTick(() => {
+        proc.stderr.end("cuda error: out of memory");
+        proc.exitCode = 1;
+        proc.emit("exit", 1, null);
+      });
+    }
     return proc;
+  };
+
+  const fakeFetch = async (url, init = {}) => {
+    if (url.endsWith("/health")) {
+      if (spawnMode !== "ok") {
+        return { ok: false, status: 503 };
+      }
+      healthCalls += 1;
+      if (healthCalls === 1) {
+        return { ok: false, status: 503 };
+      }
+      return { ok: true, status: 200 };
+    }
+    if (url.endsWith("/v1/chat/completions")) {
+      const payload = JSON.parse(init.body);
+      chatRequests.push(payload);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{ message: { content: `Reply to: ${payload.messages[payload.messages.length - 1].content}` } }],
+        }),
+      };
+    }
+    throw new Error(`Unexpected URL: ${url}`);
   };
 
   const app = createApp({
@@ -656,85 +678,130 @@ test("Matrix Helper API: detects installed Ollama models, rejects Gemini cloud m
     execFile: env.execFile,
     enableSysinfo: false,
     minecraftRouter: express.Router(),
+    llamaVaultDir: vaultDir,
+    llamaBin: "/usr/local/bin/llama-server",
+    llamaPort: 8099,
+    llamaContextSize: 8192,
+    llamaStartTimeoutMs: 2000,
+    llamaIdleTimeoutMs: 80,
+    llamaHealthIntervalMs: 10,
     fetch: fakeFetch,
     spawn: fakeSpawn,
-    ollamaHost: "0.0.0.0:11434/",
-    sgptPath: "/fake/bin/sgpt",
   });
 
-  // 1. Lists and sorts installed Ollama models and normalizes 0.0.0.0 -> 127.0.0.1
-  const modelsRes = await invokeApp(app, "GET", "/api/helper/models");
-  assert.equal(modelsRes.status, 200);
-  assert.equal(requestedUrl, "http://127.0.0.1:11434/api/tags");
-  const modelsJson = await modelsRes.json();
+  t.after(async () => {
+    await app.locals.llamaManager.stopServer();
+  });
+
+  // 1. Discovers and sorts vault models, pairs mmproj, collapses shards, skips modelfiles/
+  const listRes = await invokeApp(app, "GET", "/api/helper/models");
+  assert.equal(listRes.status, 200);
+  const listJson = await listRes.json();
+  assert.equal(listJson.active_model, null);
   assert.deepEqual(
-    modelsJson.models.map((m) => m.name),
-    ["llama3.2:3b", "qwen3:8b"]
+    listJson.models.map((m) => m.name),
+    ["hermes3-70b", "qwen4-35b-a3b-abliterated"]
   );
-  assert.equal(modelsJson.models[0].parameter_size, "3.2B");
+  assert.equal(listJson.models[0].size, 10);
+  assert.equal(listJson.models[0].quantization_level, "Q4_K_M");
+  assert.equal(listJson.models[0].has_mmproj, false);
+  assert.equal(listJson.models[1].size, 4);
+  assert.equal(listJson.models[1].quantization_level, "Q4_K_M");
+  assert.equal(listJson.models[1].has_mmproj, true);
 
-  // 2. Handles empty model list cleanly
-  fetchMode = "empty";
-  const emptyRes = await invokeApp(app, "GET", "/api/helper/models");
-  assert.equal(emptyRes.status, 200);
-  assert.deepEqual(await emptyRes.json(), { models: [] });
-
-  // 3. Handles Ollama HTTP error and unreachable service with 503
-  fetchMode = "http-error";
-  const httpErrRes = await invokeApp(app, "GET", "/api/helper/models");
-  assert.equal(httpErrRes.status, 503);
-  assert.deepEqual((await httpErrRes.json()).models, []);
-
-  fetchMode = "network-error";
-  const netErrRes = await invokeApp(app, "GET", "/api/helper/models");
-  assert.equal(netErrRes.status, 503);
-  assert.match((await netErrRes.json()).error, /Ollama/i);
-
-  // 4. Rejects Gemini cloud models, missing inputs, and CLI flag injection
-  for (const badPayload of [
-    { prompt: "", model: "qwen3:8b" },
-    { prompt: "hello", model: "" },
-    { prompt: "hello", model: "gemini-3.5-flash-lite" },
-    { prompt: "hello", model: "gemini/gemini-2.5-flash" },
-    { prompt: "hello", model: "--shell" },
+  // 2. Rejects empty prompt, missing model, Gemini names, unknown model / traversal without spawning
+  for (const [badPayload, expectedStatus] of [
+    [{ prompt: "", model: "hermes3-70b" }, 400],
+    [{ prompt: "hello", model: "" }, 400],
+    [{ prompt: "hello", model: "gemini-3.5-flash-lite" }, 400],
+    [{ prompt: "hello", model: "../etc/passwd" }, 404],
+    [{ prompt: "hello", model: "nonexistent-model" }, 404],
   ]) {
     const badRes = await invokeApp(app, "POST", "/api/send-prompt", badPayload);
-    assert.equal(badRes.status, 400);
+    assert.equal(badRes.status, expectedStatus);
   }
   assert.equal(spawnCalls.length, 0);
 
-  // 5. Invokes sgpt with ollama/<model> for valid local model
-  const okRes = await invokeApp(app, "POST", "/api/send-prompt", {
-    prompt: "Check PM2 status",
-    model: "qwen3:8b",
-    session_id: "matrix_12345",
+  // 3. Spawns llama-server with --mmproj, waits for /health (503 -> 200), and answers prompt
+  const firstRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "Check disks",
+    model: "qwen4-35b-a3b-abliterated",
+    session_id: "matrix_1",
   });
-  assert.equal(okRes.status, 200);
-  assert.deepEqual(await okRes.json(), { message: "Server looks healthy." });
-  assert.equal(spawnCalls[0].cmd, "/fake/bin/sgpt");
+  assert.equal(firstRes.status, 200);
+  assert.deepEqual(await firstRes.json(), {
+    message: "Reply to: Check disks",
+    model: "qwen4-35b-a3b-abliterated",
+  });
+  assert.equal(spawnCalls.length, 1);
+  assert.equal(spawnCalls[0].cmd, "/usr/local/bin/llama-server");
   assert.deepEqual(spawnCalls[0].args, [
-    "--no-cache",
-    "--chat",
-    "matrix_12345",
-    "--model",
-    "ollama/qwen3:8b",
-    "Check PM2 status",
+    "-m",
+    path.join(qwenDir, "Qwen4-35B-A3B-Uncensored-i1-Q4_K_M.gguf"),
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8099",
+    "-c",
+    "8192",
+    "--mmproj",
+    path.join(qwenDir, "mmproj-Qwen4-35B-A3B-Uncensored-BF16.gguf"),
   ]);
 
-  // 6. Handles sgpt non-zero exit and spawn error
-  spawnBehavior = "exit-error";
-  const exitErrRes = await invokeApp(app, "POST", "/api/send-prompt", {
-    prompt: "hi",
-    model: "qwen3:8b",
+  // 4. Same model + same session keeps multi-turn history without respawning
+  const secondRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "And memory?",
+    model: "qwen4-35b-a3b-abliterated",
+    session_id: "matrix_1",
   });
-  assert.equal(exitErrRes.status, 500);
-  assert.equal((await exitErrRes.json()).error, "model not found");
+  assert.equal(secondRes.status, 200);
+  assert.equal(spawnCalls.length, 1);
+  assert.equal(chatRequests[1].messages.length, 4); // system + user1 + assistant1 + user2
 
-  spawnBehavior = "spawn-error";
-  const spawnErrRes = await invokeApp(app, "POST", "/api/send-prompt", {
-    prompt: "hi",
-    model: "qwen3:8b",
+  // 5. Switching models stops previous llama-server and spawns new shard 00001
+  const switchRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "Switch model",
+    model: "hermes3-70b",
+    session_id: "matrix_1",
   });
-  assert.equal(spawnErrRes.status, 500);
-  assert.match((await spawnErrRes.json()).error, /sgpt/i);
+  assert.equal(switchRes.status, 200);
+  assert.equal(spawnCalls[0].proc.killed, true);
+  assert.equal(spawnCalls.length, 2);
+  assert.equal(
+    spawnCalls[1].args[1],
+    path.join(hermesDir, "Hermes-3-70B-Q4_K_M-00001-of-00002.gguf")
+  );
+
+  // 6. Idle timeout stops active server automatically
+  await new Promise((r) => setTimeout(r, 140));
+  assert.equal(spawnCalls[1].proc.killed, true);
+
+  // 7. Fails cleanly on ENOENT and early crash
+  spawnMode = "enoent";
+  const enoentRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "hi",
+    model: "hermes3-70b",
+  });
+  assert.equal(enoentRes.status, 500);
+  assert.match((await enoentRes.json()).error, /llama-server/);
+
+  spawnMode = "crash";
+  const crashSpawnRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "hi",
+    model: "hermes3-70b",
+  });
+  assert.equal(crashSpawnRes.status, 500);
+  assert.match((await crashSpawnRes.json()).error, /out of memory/);
+
+  // 8. Missing vaultDir returns 503
+  const missingVaultApp = createApp({
+    pm2: env.fakePm2,
+    execFile: env.execFile,
+    enableSysinfo: false,
+    minecraftRouter: express.Router(),
+    llamaVaultDir: path.join(vaultDir, "does-not-exist"),
+  });
+  const missingRes = await invokeApp(missingVaultApp, "GET", "/api/helper/models");
+  assert.equal(missingRes.status, 503);
+  assert.deepEqual((await missingRes.json()).models, []);
 });

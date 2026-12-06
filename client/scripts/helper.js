@@ -7,6 +7,7 @@ const refreshModelsBtn = document.getElementById("refresh-models-btn");
 
 const MODEL_STORAGE_KEY = "matrix_helper_model";
 let currentAiModel = "";
+let activeLoadedModel = "";
 let isLoadingModels = false;
 let isSendingPrompt = false;
 
@@ -32,11 +33,11 @@ function formatModelSize(bytes) {
 
 function buildModelTag(model) {
     const parts = [];
-    if (model.parameter_size) parts.push(model.parameter_size);
     if (model.quantization_level) parts.push(model.quantization_level);
     const sizeText = formatModelSize(model.size);
     if (sizeText) parts.push(sizeText);
-    return parts.length > 0 ? parts.join(" • ") : "Local • Ollama";
+    if (model.active) parts.push("Loaded");
+    return parts.length > 0 ? parts.join(" • ") : "Local • GGUF";
 }
 
 function selectModel(modelName) {
@@ -98,16 +99,15 @@ async function LoadHelperModels() {
         const data = await response.json();
 
         if (!response.ok) {
-            renderModelEmptyState(data.error || "Could not reach Ollama.", "Ollama offline");
+            activeLoadedModel = "";
+            renderModelEmptyState(data.error || "Could not load vault models.", "Vault unavailable");
             return;
         }
 
+        activeLoadedModel = typeof data.active_model === "string" ? data.active_model : "";
         const models = Array.isArray(data.models) ? data.models : [];
         if (models.length === 0) {
-            renderModelEmptyState(
-                "No Ollama models installed. Pull one on the server with ollama pull.",
-                "No models found"
-            );
+            renderModelEmptyState("No .gguf models found in llm-vault.", "No models found");
             return;
         }
 
@@ -171,7 +171,8 @@ async function LoadHelperModels() {
         selectModel(chosen);
     } catch (err) {
         console.error(err);
-        renderModelEmptyState("Could not reach Ollama.", "Ollama offline");
+        activeLoadedModel = "";
+        renderModelEmptyState("Could not load vault models.", "Vault unavailable");
     } finally {
         isLoadingModels = false;
         if (refreshModelsBtn) {
@@ -236,7 +237,7 @@ function escapeHtml(str) {
         .replace(/'/g, "&#039;");
 }
 
-// Strip ANSI terminal color codes if sgpt outputs any
+// Strip ANSI terminal color codes if model output contains any
 function stripAnsi(str) {
     return str.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "");
 }
@@ -343,9 +344,11 @@ async function sendPrompt() {
     appendChatMessage("user", prompt);
 
     // Show AI loading indicator bubble
+    const thinkingLabel =
+        model === activeLoadedModel ? "Thinking..." : "Loading model & thinking...";
     const aiBubble = appendChatMessage(
         "ai",
-        `<div class="ai-thinking"><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-text">Thinking...</span></div>`,
+        `<div class="ai-thinking"><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-text">${thinkingLabel}</span></div>`,
         model
     );
     const aiBody = aiBubble.querySelector(".ai-message-body");
@@ -372,6 +375,7 @@ async function sendPrompt() {
             aiBubble.classList.add("error-message");
             aiBody.innerHTML = `<p class="ai-error-text">${escapeHtml(data.error || "Failed to get response from server.")}</p>`;
         } else {
+            activeLoadedModel = model;
             aiBody.innerHTML = formatAiMessage(data.message);
         }
     } catch (err) {

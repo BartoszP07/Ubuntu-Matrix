@@ -1,0 +1,524 @@
+const fs = require("fs");
+const path = require("path");
+const { spawn } = require("child_process");
+
+const SYSTEM_PROMPT = {
+  role: "system",
+  content:
+    "You are Matrix Helper, a concise, accurate assistant running locally on an Ubuntu server dashboard (Ubuntu Matrix). Give clear, practical answers.",
+};
+
+const SHARD_PATTERN = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i;
+const QUANT_PATTERN = /(?:^|[-_.])((?:I?Q\d+(?:_[A-Z0-9]+)*)|(?:B?F16))(?=[-_.]|\.gguf$)/i;
+
+/**
+ * Extracts an optional quantization tag (e.g. Q4_K_M, IQ4_XS, BF16) from a GGUF filename.
+ */
+function parseQuantization(filename) {
+  const match = String(filename || "").match(QUANT_PATTERN);
+  return match ? match[1].toUpperCase() : null;
+}
+
+/**
+ * Groups .gguf files inside a directory into runnable model entries and an optional mmproj file.
+ */
+function collectModelsFromFiles(dirPath, files, fsLib, nameBuilder) {
+  const ggufFiles = files
+    .filter((file) => /\.gguf$/i.test(file))
+    .sort((a, b) => a.localeCompare(b));
+
+  const mmprojFile = ggufFiles.find((file) => /mmproj/i.test(file)) || null;
+  const mmprojPath = mmprojFile ? path.join(dirPath, mmprojFile) : null;
+
+  const runnableFiles = ggufFiles.filter((file) => !/mmproj/i.test(file));
+  const shardGroups = new Map();
+  const singleFiles = [];
+
+  for (const file of runnableFiles) {
+    const shardMatch = file.match(SHARD_PATTERN);
+    if (shardMatch) {
+      const prefix = shardMatch[1];
+      const partNum = shardMatch[2];
+      if (!shardGroups.has(prefix)) {
+        shardGroups.set(prefix, { firstFile: null, totalSize: 0 });
+      }
+      const group = shardGroups.get(prefix);
+      try {
+        group.totalSize += fsLib.statSync(path.join(dirPath, file)).size;
+      } catch (_err) {
+        // Ignore unreadable shard sizes
+      }
+      if (partNum === "00001") {
+        group.firstFile = file;
+      }
+    } else {
+      singleFiles.push(file);
+    }
+  }
+
+  const entries = [];
+  for (const file of singleFiles) {
+    let size = null;
+    try {
+      size = fsLib.statSync(path.join(dirPath, file)).size;
+    } catch (_err) {
+      size = null;
+    }
+    const stem = file.replace(/\.gguf$/i, "");
+    entries.push({
+      stem,
+      filename: file,
+      path: path.join(dirPath, file),
+      mmprojPath,
+      size,
+      quantization_level: parseQuantization(file),
+    });
+  }
+
+  for (const [prefix, group] of shardGroups.entries()) {
+    if (!group.firstFile) continue;
+    entries.push({
+      stem: prefix,
+      filename: group.firstFile,
+      path: path.join(dirPath, group.firstFile),
+      mmprojPath,
+      size: group.totalSize > 0 ? group.totalSize : null,
+      quantization_level: parseQuantization(group.firstFile),
+    });
+  }
+
+  return entries.map((entry, _idx, all) => ({
+    name: nameBuilder(entry, all.length),
+    path: entry.path,
+    mmprojPath: entry.mmprojPath,
+    size: entry.size,
+    quantization_level: entry.quantization_level,
+  }));
+}
+
+/**
+ * Discovers runnable GGUF models inside vaultDir (one-level subdirectories and top-level files).
+ */
+function discoverVaultModels(vaultDir, fsLib = fs) {
+  let rootStat;
+  try {
+    rootStat = fsLib.statSync(vaultDir);
+  } catch (_err) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: `LLM vault directory not found: ${vaultDir}`,
+      models: [],
+    };
+  }
+
+  if (!rootStat.isDirectory()) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: `LLM vault directory not found: ${vaultDir}`,
+      models: [],
+    };
+  }
+
+  let dirEntries;
+  try {
+    dirEntries = fsLib.readdirSync(vaultDir, { withFileTypes: true });
+  } catch (err) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: `Failed to read LLM vault directory: ${err.message}`,
+      models: [],
+    };
+  }
+
+  const discovered = [];
+  const topLevelFiles = [];
+
+  for (const entry of dirEntries) {
+    if (!entry || !entry.name || entry.name.startsWith(".")) continue;
+
+    const fullEntryPath = path.join(vaultDir, entry.name);
+    if (entry.isDirectory()) {
+      let subEntries;
+      try {
+        subEntries = fsLib.readdirSync(fullEntryPath, { withFileTypes: true });
+      } catch (_err) {
+        continue;
+      }
+      const subFiles = subEntries
+        .filter((sub) => sub && (sub.isFile() || sub.isSymbolicLink()))
+        .map((sub) => sub.name);
+      const folderModels = collectModelsFromFiles(
+        fullEntryPath,
+        subFiles,
+        fsLib,
+        (item, count) => (count === 1 ? entry.name : `${entry.name}/${item.stem}`)
+      );
+      discovered.push(...folderModels);
+    } else if (entry.isFile() || entry.isSymbolicLink()) {
+      topLevelFiles.push(entry.name);
+    }
+  }
+
+  if (topLevelFiles.length > 0) {
+    discovered.push(
+      ...collectModelsFromFiles(vaultDir, topLevelFiles, fsLib, (item) => item.stem)
+    );
+  }
+
+  discovered.sort((a, b) => a.name.localeCompare(b.name));
+  return { ok: true, statusCode: 200, models: discovered };
+}
+
+/**
+ * Manages discovery and on-demand single-process llama-server execution for llm-vault GGUF models.
+ */
+function createLlamaManager(options = {}) {
+  const fsLib = options.fs || fs;
+  const spawnFn = options.spawn || spawn;
+  const fetchFn = options.fetch || global.fetch;
+  const vaultDir = options.vaultDir || process.env.LLM_VAULT_DIR || "/mnt/hdd/llm-vault";
+  const llamaBin = options.llamaBin || process.env.LLAMA_SERVER_BIN || "llama-server";
+  const port = Number(options.port || process.env.LLAMA_SERVER_PORT) || 8081;
+  const contextSize = Number(options.contextSize || process.env.LLAMA_CTX_SIZE) || 4096;
+  const threads = options.threads !== undefined ? options.threads : process.env.LLAMA_THREADS || null;
+  const startTimeoutMs =
+    options.startTimeoutMs !== undefined
+      ? Number(options.startTimeoutMs)
+      : Number(process.env.LLAMA_START_TIMEOUT_MS) || 180000;
+  const idleTimeoutMs =
+    options.idleTimeoutMs !== undefined
+      ? Number(options.idleTimeoutMs)
+      : Number(process.env.LLAMA_IDLE_TIMEOUT_MS) || 300000;
+  const healthIntervalMs =
+    options.healthIntervalMs !== undefined ? Number(options.healthIntervalMs) : 300;
+
+  let activeProcess = null;
+  let activeModelName = null;
+  let idleTimer = null;
+  let inFlightCount = 0;
+  let switchQueue = Promise.resolve();
+  const sessions = new Map();
+
+  function clearIdleTimer() {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  }
+
+  function armIdleTimer() {
+    clearIdleTimer();
+    if (inFlightCount > 0 || !activeProcess || !(idleTimeoutMs > 0)) {
+      return;
+    }
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      stopServer().catch(() => {});
+    }, idleTimeoutMs);
+    if (typeof idleTimer.unref === "function") {
+      idleTimer.unref();
+    }
+  }
+
+  async function stopServer() {
+    clearIdleTimer();
+    const proc = activeProcess;
+    activeProcess = null;
+    activeModelName = null;
+    if (!proc) {
+      return;
+    }
+
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      return;
+    }
+
+    await new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(killTimer);
+        resolve();
+      };
+
+      const killTimer = setTimeout(() => {
+        try {
+          proc.kill("SIGKILL");
+        } catch (_err) {
+          // Process may have already exited
+        }
+        done();
+      }, 2000);
+      if (typeof killTimer.unref === "function") {
+        killTimer.unref();
+      }
+
+      proc.once("exit", done);
+      proc.once("close", done);
+      try {
+        proc.kill("SIGTERM");
+      } catch (_err) {
+        done();
+      }
+    });
+  }
+
+  function buildSpawnArgs(model) {
+    const args = [
+      "-m",
+      model.path,
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "-c",
+      String(contextSize),
+    ];
+    if (threads) {
+      args.push("-t", String(threads));
+    }
+    if (model.mmprojPath) {
+      args.push("--mmproj", model.mmprojPath);
+    }
+    return args;
+  }
+
+  async function ensureModelLoaded(model) {
+    if (
+      activeProcess &&
+      activeModelName === model.name &&
+      activeProcess.exitCode === null &&
+      activeProcess.signalCode === null
+    ) {
+      return;
+    }
+
+    await stopServer();
+
+    const proc = spawnFn(llamaBin, buildSpawnArgs(model), {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    activeProcess = proc;
+    activeModelName = model.name;
+
+    let stderrTail = "";
+    let spawnErr = null;
+    let exitedEarly = false;
+    let earlyExitCode = null;
+
+    if (proc.stderr) {
+      proc.stderr.on("data", (chunk) => {
+        stderrTail = (stderrTail + chunk.toString()).slice(-2048);
+      });
+    }
+    if (proc.stdout) {
+      proc.stdout.resume();
+    }
+
+    proc.once("error", (err) => {
+      spawnErr = err;
+    });
+    proc.once("exit", (code) => {
+      exitedEarly = true;
+      earlyExitCode = code;
+      if (activeProcess === proc) {
+        activeProcess = null;
+        activeModelName = null;
+      }
+    });
+
+    const deadline = Date.now() + startTimeoutMs;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, healthIntervalMs));
+
+      if (spawnErr) {
+        await stopServer();
+        const msg =
+          spawnErr.code === "ENOENT"
+            ? "Failed to start llama-server (is llama.cpp installed and on PATH?)"
+            : `Failed to start llama-server: ${spawnErr.message}`;
+        throw new Error(msg);
+      }
+
+      if (exitedEarly) {
+        await stopServer();
+        const detail = stderrTail.trim();
+        throw new Error(
+          detail
+            ? `llama-server exited early (code ${earlyExitCode}): ${detail}`
+            : `llama-server exited early (code ${earlyExitCode}).`
+        );
+      }
+
+      try {
+        const res = await fetchFn(`http://127.0.0.1:${port}/health`, { method: "GET" });
+        if (res && res.ok) {
+          return;
+        }
+      } catch (_err) {
+        // Server still starting up
+      }
+    }
+
+    await stopServer();
+    throw new Error(`Timed out waiting for llama-server to load ${model.name}.`);
+  }
+
+  function listModels() {
+    const result = discoverVaultModels(vaultDir, fsLib);
+    if (!result.ok) {
+      return {
+        ok: false,
+        statusCode: result.statusCode,
+        error: result.error,
+        models: [],
+      };
+    }
+
+    const models = result.models.map((m) => ({
+      name: m.name,
+      size: m.size,
+      quantization_level: m.quantization_level,
+      has_mmproj: Boolean(m.mmprojPath),
+      active: m.name === activeModelName,
+    }));
+
+    return {
+      ok: true,
+      statusCode: 200,
+      models,
+      active_model: activeModelName,
+    };
+  }
+
+  function findModel(name) {
+    const result = discoverVaultModels(vaultDir, fsLib);
+    if (!result.ok) {
+      return { ok: false, statusCode: result.statusCode, error: result.error, model: null };
+    }
+    const found = result.models.find((m) => m.name === name) || null;
+    if (!found) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error: `Model not found in llm-vault: ${name}`,
+        model: null,
+      };
+    }
+    return { ok: true, statusCode: 200, model: found };
+  }
+
+  function getSessionHistory(sessionId) {
+    if (!sessions.has(sessionId)) {
+      if (sessions.size >= 50) {
+        const oldestKey = sessions.keys().next().value;
+        sessions.delete(oldestKey);
+      }
+      sessions.set(sessionId, []);
+    }
+    return sessions.get(sessionId);
+  }
+
+  async function sendPrompt({ prompt, modelName, sessionId }) {
+    const cleanPrompt = typeof prompt === "string" ? prompt.trim() : "";
+    if (!cleanPrompt) {
+      return { ok: false, statusCode: 400, error: "Prompt is required." };
+    }
+
+    const cleanModel = typeof modelName === "string" ? modelName.trim() : "";
+    if (!cleanModel) {
+      return { ok: false, statusCode: 400, error: "Please select an installed model." };
+    }
+    if (/^gemini(?:[-/]|$)/i.test(cleanModel)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "Gemini cloud models are disabled. Select a local vault model.",
+      };
+    }
+
+    const lookup = findModel(cleanModel);
+    if (!lookup.ok) {
+      return { ok: false, statusCode: lookup.statusCode, error: lookup.error };
+    }
+    const model = lookup.model;
+
+    const rawSessionId = typeof sessionId === "string" ? sessionId.trim() : "";
+    const cleanSessionId = /^[A-Za-z0-9_-]{1,64}$/.test(rawSessionId)
+      ? rawSessionId
+      : "default_matrix_chat";
+
+    clearIdleTimer();
+    inFlightCount += 1;
+
+    try {
+      const loadAttempt = switchQueue.then(() => ensureModelLoaded(model));
+      switchQueue = loadAttempt.catch(() => {});
+      await loadAttempt;
+
+      const history = getSessionHistory(cleanSessionId);
+      const messages = [SYSTEM_PROMPT, ...history, { role: "user", content: cleanPrompt }];
+
+      const response = await fetchFn(`http://127.0.0.1:${port}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: model.name,
+          messages,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errMsg =
+          (data && data.error && (data.error.message || data.error)) ||
+          `llama-server returned status ${response.status}`;
+        return { ok: false, statusCode: 500, error: String(errMsg) };
+      }
+
+      const msgObj =
+        data &&
+        Array.isArray(data.choices) &&
+        data.choices[0] &&
+        data.choices[0].message
+          ? data.choices[0].message
+          : {};
+      const content =
+        typeof msgObj.content === "string" && msgObj.content.trim()
+          ? msgObj.content.trim()
+          : typeof msgObj.reasoning_content === "string"
+            ? msgObj.reasoning_content.trim()
+            : "";
+
+      history.push({ role: "user", content: cleanPrompt });
+      history.push({ role: "assistant", content });
+      if (history.length > 40) {
+        history.splice(0, history.length - 40);
+      }
+
+      return { ok: true, statusCode: 200, message: content, model: model.name };
+    } catch (err) {
+      console.error("llama-server prompt error:", err);
+      return { ok: false, statusCode: 500, error: err.message || "llama-server failed" };
+    } finally {
+      inFlightCount = Math.max(0, inFlightCount - 1);
+      armIdleTimer();
+    }
+  }
+
+  return {
+    listModels,
+    findModel,
+    sendPrompt,
+    stopServer,
+  };
+}
+
+module.exports = {
+  createLlamaManager,
+  discoverVaultModels,
+};
