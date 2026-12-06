@@ -194,6 +194,9 @@ function createLlamaManager(options = {}) {
       : Number(process.env.LLAMA_IDLE_TIMEOUT_MS) || 300000;
   const healthIntervalMs =
     options.healthIntervalMs !== undefined ? Number(options.healthIntervalMs) : 300;
+  const configPath =
+    options.configPath || path.join(__dirname, "../data/helper-config.json");
+  const envDefaultModel = options.defaultModel || process.env.LLAMA_DEFAULT_MODEL || null;
 
   let activeProcess = null;
   let activeModelName = null;
@@ -368,6 +371,57 @@ function createLlamaManager(options = {}) {
     throw new Error(`Timed out waiting for llama-server to load ${model.name}.`);
   }
 
+  function readDefaultModel() {
+    try {
+      const raw = fsLib.readFileSync(configPath, "utf8");
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.default_model === "string" && parsed.default_model.trim()) {
+        return parsed.default_model.trim();
+      }
+    } catch (_err) {
+      // Missing or invalid config file falls back to env default
+    }
+    return typeof envDefaultModel === "string" && envDefaultModel.trim()
+      ? envDefaultModel.trim()
+      : null;
+  }
+
+  function setDefaultModel(modelName) {
+    const cleanModel = typeof modelName === "string" ? modelName.trim() : "";
+    if (!cleanModel) {
+      return { ok: false, statusCode: 400, error: "Please select an installed model." };
+    }
+    if (/^gemini(?:[-/]|$)/i.test(cleanModel)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "Gemini cloud models are disabled. Select a local vault model.",
+      };
+    }
+
+    const lookup = findModel(cleanModel);
+    if (!lookup.ok) {
+      return { ok: false, statusCode: lookup.statusCode, error: lookup.error };
+    }
+
+    try {
+      fsLib.mkdirSync(path.dirname(configPath), { recursive: true });
+      fsLib.writeFileSync(
+        configPath,
+        JSON.stringify({ default_model: lookup.model.name }, null, 2) + "\n",
+        "utf8"
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        statusCode: 500,
+        error: `Failed to save default model: ${err.message}`,
+      };
+    }
+
+    return { ok: true, statusCode: 200, default_model: lookup.model.name };
+  }
+
   function listModels() {
     const result = discoverVaultModels(vaultDir, fsLib);
     if (!result.ok) {
@@ -379,12 +433,19 @@ function createLlamaManager(options = {}) {
       };
     }
 
+    const savedDefault = readDefaultModel();
+    const defaultModel =
+      savedDefault && result.models.some((m) => m.name === savedDefault)
+        ? savedDefault
+        : null;
+
     const models = result.models.map((m) => ({
       name: m.name,
       size: m.size,
       quantization_level: m.quantization_level,
       has_mmproj: Boolean(m.mmprojPath),
       active: m.name === activeModelName,
+      is_default: m.name === defaultModel,
     }));
 
     return {
@@ -392,6 +453,7 @@ function createLlamaManager(options = {}) {
       statusCode: 200,
       models,
       active_model: activeModelName,
+      default_model: defaultModel,
     };
   }
 
@@ -513,6 +575,7 @@ function createLlamaManager(options = {}) {
   return {
     listModels,
     findModel,
+    setDefaultModel,
     sendPrompt,
     stopServer,
   };

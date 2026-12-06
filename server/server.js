@@ -36,6 +36,8 @@ function createApp(options = {}) {
     startTimeoutMs: options.llamaStartTimeoutMs,
     idleTimeoutMs: options.llamaIdleTimeoutMs,
     healthIntervalMs: options.llamaHealthIntervalMs,
+    configPath: options.llamaConfigPath,
+    defaultModel: options.llamaDefaultModel,
     fetch: options.fetch,
     spawn: options.spawn,
   });
@@ -851,7 +853,17 @@ app.get("/api/helper/models", (req, res) => {
   return res.status(200).json({
     models: result.models,
     active_model: result.active_model,
+    default_model: result.default_model,
   });
+});
+
+app.post("/api/helper/default-model", (req, res) => {
+  const body = req.body || {};
+  const result = llamaManager.setDefaultModel(body.model);
+  if (!result.ok) {
+    return res.status(result.statusCode).json({ error: result.error });
+  }
+  return res.status(200).json({ default_model: result.default_model });
 });
 
 app.post("/api/send-prompt", async (req, res) => {

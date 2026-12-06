@@ -4,11 +4,16 @@ const modelSelectorBtn = document.getElementById("model-selector-btn");
 const selectedModelLabel = document.getElementById("selected-model-label");
 const modelOptionsList = document.getElementById("model-options-list");
 const refreshModelsBtn = document.getElementById("refresh-models-btn");
+const selectDefaultModelBtn = document.getElementById("select-default-model-btn");
+const defaultModelFooterLabel = document.getElementById("default-model-footer-label");
 
 const MODEL_STORAGE_KEY = "matrix_helper_model";
 let currentAiModel = "";
 let activeLoadedModel = "";
+let defaultAiModel = "";
+let loadedModels = [];
 let isLoadingModels = false;
+let isSavingDefault = false;
 let isSendingPrompt = false;
 
 function closeModelDropdown() {
@@ -36,8 +41,166 @@ function buildModelTag(model) {
     if (model.quantization_level) parts.push(model.quantization_level);
     const sizeText = formatModelSize(model.size);
     if (sizeText) parts.push(sizeText);
+    if (model.name === defaultAiModel) parts.push("Default");
     if (model.active) parts.push("Loaded");
     return parts.length > 0 ? parts.join(" • ") : "Local • GGUF";
+}
+
+function updateDefaultFooterButton(errorText) {
+    if (!selectDefaultModelBtn || !defaultModelFooterLabel) return;
+
+    if (errorText) {
+        selectDefaultModelBtn.disabled = false;
+        selectDefaultModelBtn.classList.remove("is-default-active");
+        defaultModelFooterLabel.textContent = errorText;
+        return;
+    }
+
+    if (!currentAiModel || loadedModels.length === 0) {
+        selectDefaultModelBtn.disabled = true;
+        selectDefaultModelBtn.classList.remove("is-default-active");
+        defaultModelFooterLabel.textContent = "No default set";
+        return;
+    }
+
+    if (isSavingDefault) {
+        selectDefaultModelBtn.disabled = true;
+        defaultModelFooterLabel.textContent = "Saving default...";
+        return;
+    }
+
+    if (!defaultAiModel) {
+        selectDefaultModelBtn.disabled = false;
+        selectDefaultModelBtn.classList.remove("is-default-active");
+        defaultModelFooterLabel.textContent = "Set as default";
+        return;
+    }
+
+    selectDefaultModelBtn.classList.add("is-default-active");
+    if (defaultAiModel === currentAiModel) {
+        selectDefaultModelBtn.disabled = true;
+        defaultModelFooterLabel.textContent = `Default: ${defaultAiModel}`;
+    } else {
+        selectDefaultModelBtn.disabled = false;
+        defaultModelFooterLabel.textContent = `Use default: ${defaultAiModel}`;
+    }
+}
+
+function createStarSvg() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "model-star-icon");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+
+    const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    polygon.setAttribute("points", "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2");
+    svg.appendChild(polygon);
+    return svg;
+}
+
+function renderModelOptions() {
+    if (!modelOptionsList) return;
+    modelOptionsList.innerHTML = "";
+
+    loadedModels.forEach(function (model) {
+        const row = document.createElement("div");
+        row.className = "model-option-row";
+        row.setAttribute("data-model", model.name);
+        if (model.name === currentAiModel) {
+            row.classList.add("active");
+        }
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "model-option";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", String(model.name === currentAiModel));
+        btn.setAttribute("data-model", model.name);
+
+        const infoSpan = document.createElement("span");
+        infoSpan.className = "model-option-info";
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "model-option-name";
+        nameSpan.textContent = model.name;
+
+        const tagSpan = document.createElement("span");
+        tagSpan.className = "model-option-tag";
+        tagSpan.textContent = buildModelTag(model);
+
+        const checkSpan = document.createElement("span");
+        checkSpan.className = "model-option-check";
+        checkSpan.textContent = "✓";
+
+        infoSpan.appendChild(nameSpan);
+        infoSpan.appendChild(tagSpan);
+        btn.appendChild(infoSpan);
+        btn.appendChild(checkSpan);
+
+        btn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            selectModel(model.name);
+            closeModelDropdown();
+        });
+
+        const isDefault = model.name === defaultAiModel;
+        const starBtn = document.createElement("button");
+        starBtn.type = "button";
+        starBtn.className = isDefault ? "model-star-btn is-default" : "model-star-btn";
+        starBtn.disabled = isSavingDefault;
+        starBtn.setAttribute("aria-pressed", String(isDefault));
+        starBtn.setAttribute(
+            "aria-label",
+            isDefault ? `Default model: ${model.name}` : `Set ${model.name} as default model`
+        );
+        starBtn.title = isDefault ? `Default model: ${model.name}` : `Set ${model.name} as default`;
+        starBtn.appendChild(createStarSvg());
+
+        starBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            setDefaultModel(model.name);
+        });
+
+        row.appendChild(btn);
+        row.appendChild(starBtn);
+        modelOptionsList.appendChild(row);
+    });
+}
+
+async function setDefaultModel(modelName) {
+    if (!modelName || isSavingDefault || modelName === defaultAiModel) return;
+
+    isSavingDefault = true;
+    renderModelOptions();
+    updateDefaultFooterButton();
+
+    let saveError = "";
+    try {
+        const response = await fetch("/api/helper/default-model", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: modelName }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.default_model) {
+            saveError = data.error || "Failed to save default";
+            console.error("Failed to save default model:", saveError);
+        } else {
+            defaultAiModel = data.default_model;
+        }
+    } catch (err) {
+        saveError = "Failed to save default";
+        console.error(err);
+    } finally {
+        isSavingDefault = false;
+        renderModelOptions();
+        updateDefaultFooterButton(saveError);
+    }
 }
 
 function selectModel(modelName) {
@@ -55,17 +218,23 @@ function selectModel(modelName) {
         // Ignore storage errors in restricted contexts
     }
     if (modelOptionsList) {
-        modelOptionsList.querySelectorAll(".model-option").forEach(function (opt) {
-            const isActive = opt.getAttribute("data-model") === modelName;
-            opt.classList.toggle("active", isActive);
-            opt.setAttribute("aria-selected", String(isActive));
+        modelOptionsList.querySelectorAll(".model-option-row").forEach(function (row) {
+            const isActive = row.getAttribute("data-model") === modelName;
+            row.classList.toggle("active", isActive);
+            const opt = row.querySelector(".model-option");
+            if (opt) {
+                opt.setAttribute("aria-selected", String(isActive));
+            }
         });
     }
+    updateDefaultFooterButton();
     updateSendButtonState();
 }
 
 function renderModelEmptyState(message, labelText) {
     currentAiModel = "";
+    defaultAiModel = "";
+    loadedModels = [];
     if (modelSelector) {
         modelSelector.setAttribute("data-selected-model", "");
         modelSelector.classList.add("unavailable");
@@ -80,6 +249,7 @@ function renderModelEmptyState(message, labelText) {
         emptyEl.textContent = message;
         modelOptionsList.appendChild(emptyEl);
     }
+    updateDefaultFooterButton();
     updateSendButtonState();
 }
 
@@ -105,51 +275,14 @@ async function LoadHelperModels() {
         }
 
         activeLoadedModel = typeof data.active_model === "string" ? data.active_model : "";
+        defaultAiModel = typeof data.default_model === "string" ? data.default_model : "";
         const models = Array.isArray(data.models) ? data.models : [];
         if (models.length === 0) {
             renderModelEmptyState("No .gguf models found in llm-vault.", "No models found");
             return;
         }
 
-        if (modelOptionsList) {
-            modelOptionsList.innerHTML = "";
-            models.forEach(function (model) {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "model-option";
-                btn.setAttribute("role", "option");
-                btn.setAttribute("aria-selected", "false");
-                btn.setAttribute("data-model", model.name);
-
-                const infoSpan = document.createElement("span");
-                infoSpan.className = "model-option-info";
-
-                const nameSpan = document.createElement("span");
-                nameSpan.className = "model-option-name";
-                nameSpan.textContent = model.name;
-
-                const tagSpan = document.createElement("span");
-                tagSpan.className = "model-option-tag";
-                tagSpan.textContent = buildModelTag(model);
-
-                const checkSpan = document.createElement("span");
-                checkSpan.className = "model-option-check";
-                checkSpan.textContent = "✓";
-
-                infoSpan.appendChild(nameSpan);
-                infoSpan.appendChild(tagSpan);
-                btn.appendChild(infoSpan);
-                btn.appendChild(checkSpan);
-
-                btn.addEventListener("click", function (e) {
-                    e.stopPropagation();
-                    selectModel(model.name);
-                    closeModelDropdown();
-                });
-
-                modelOptionsList.appendChild(btn);
-            });
-        }
+        loadedModels = models;
 
         let savedModel = "";
         try {
@@ -164,10 +297,14 @@ async function LoadHelperModels() {
         let chosen = availableNames[0];
         if (currentAiModel && availableNames.includes(currentAiModel)) {
             chosen = currentAiModel;
+        } else if (defaultAiModel && availableNames.includes(defaultAiModel)) {
+            chosen = defaultAiModel;
         } else if (savedModel && availableNames.includes(savedModel)) {
             chosen = savedModel;
         }
 
+        currentAiModel = chosen;
+        renderModelOptions();
         selectModel(chosen);
     } catch (err) {
         console.error(err);
@@ -193,6 +330,18 @@ if (modelSelector && modelSelectorBtn) {
         refreshModelsBtn.addEventListener("click", function (e) {
             e.stopPropagation();
             LoadHelperModels();
+        });
+    }
+
+    if (selectDefaultModelBtn) {
+        selectDefaultModelBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            if (!defaultAiModel) {
+                setDefaultModel(currentAiModel);
+            } else if (defaultAiModel !== currentAiModel) {
+                selectModel(defaultAiModel);
+                closeModelDropdown();
+            }
         });
     }
 

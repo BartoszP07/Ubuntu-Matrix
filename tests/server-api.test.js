@@ -673,12 +673,15 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
     throw new Error(`Unexpected URL: ${url}`);
   };
 
+  const helperConfigPath = path.join(vaultDir, "helper-config.json");
+
   const app = createApp({
     pm2: env.fakePm2,
     execFile: env.execFile,
     enableSysinfo: false,
     minecraftRouter: express.Router(),
     llamaVaultDir: vaultDir,
+    llamaConfigPath: helperConfigPath,
     llamaBin: "/usr/local/bin/llama-server",
     llamaPort: 8099,
     llamaContextSize: 8192,
@@ -698,16 +701,53 @@ test("Matrix Helper API: discovers llm-vault GGUFs, manages llama-server lifecyc
   assert.equal(listRes.status, 200);
   const listJson = await listRes.json();
   assert.equal(listJson.active_model, null);
+  assert.equal(listJson.default_model, null);
   assert.deepEqual(
     listJson.models.map((m) => m.name),
     ["hermes3-70b", "qwen4-35b-a3b-abliterated"]
   );
+  assert.equal(listJson.models[0].is_default, false);
+  assert.equal(listJson.models[1].is_default, false);
   assert.equal(listJson.models[0].size, 10);
   assert.equal(listJson.models[0].quantization_level, "Q4_K_M");
   assert.equal(listJson.models[0].has_mmproj, false);
   assert.equal(listJson.models[1].size, 4);
   assert.equal(listJson.models[1].quantization_level, "Q4_K_M");
   assert.equal(listJson.models[1].has_mmproj, true);
+
+  // 1b. Default model validation and persistence
+  for (const [badDefault, expectedStatus] of [
+    [{ model: "" }, 400],
+    [{ model: "gemini-3.5-flash-lite" }, 400],
+    [{ model: "../etc/passwd" }, 404],
+    [{ model: "nonexistent-model" }, 404],
+  ]) {
+    const badDefaultRes = await invokeApp(app, "POST", "/api/helper/default-model", badDefault);
+    assert.equal(badDefaultRes.status, expectedStatus);
+  }
+
+  const setDefaultRes = await invokeApp(app, "POST", "/api/helper/default-model", {
+    model: "qwen4-35b-a3b-abliterated",
+  });
+  assert.equal(setDefaultRes.status, 200);
+  assert.deepEqual(await setDefaultRes.json(), { default_model: "qwen4-35b-a3b-abliterated" });
+  assert.deepEqual(JSON.parse(fs.readFileSync(helperConfigPath, "utf8")), {
+    default_model: "qwen4-35b-a3b-abliterated",
+  });
+
+  const listAfterDefault = await (await invokeApp(app, "GET", "/api/helper/models")).json();
+  assert.equal(listAfterDefault.default_model, "qwen4-35b-a3b-abliterated");
+  assert.equal(listAfterDefault.models[0].is_default, false);
+  assert.equal(listAfterDefault.models[1].is_default, true);
+
+  const changeDefaultRes = await invokeApp(app, "POST", "/api/helper/default-model", {
+    model: "hermes3-70b",
+  });
+  assert.equal(changeDefaultRes.status, 200);
+  const listAfterChange = await (await invokeApp(app, "GET", "/api/helper/models")).json();
+  assert.equal(listAfterChange.default_model, "hermes3-70b");
+  assert.equal(listAfterChange.models[0].is_default, true);
+  assert.equal(listAfterChange.models[1].is_default, false);
 
   // 2. Rejects empty prompt, missing model, Gemini names, unknown model / traversal without spawning
   for (const [badPayload, expectedStatus] of [
