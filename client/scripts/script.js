@@ -120,12 +120,14 @@ details_button.addEventListener("click", function(){
 })
 
 // Show the helper page
-helper_button.addEventListener("click", function() {
+helper_button.addEventListener("click", async function() {
     HideAllSections();
     ShowSection(helper_section);
     current_page = "helper";
     helper_button.classList.add("active");
-
+    if (typeof LoadHelperModels === "function") {
+        await LoadHelperModels();
+    }
 })
 
 // Convert Bytes to MB or GB

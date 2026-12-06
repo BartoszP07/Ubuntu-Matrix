@@ -4,7 +4,8 @@ const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const { Duplex } = require("node:stream");
+const { EventEmitter } = require("node:events");
+const { Duplex, PassThrough } = require("node:stream");
 const express = require("express");
 
 const { createApp } = require("../server/server");
@@ -548,4 +549,154 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   const crashJson = await crashRes.json();
   assert.equal(crashJson.verified, false);
   assert.match(crashJson.error, /errored/);
+});
+
+test("Matrix Helper API: detects installed Ollama models, rejects Gemini cloud models, and runs local prompts", async () => {
+  const env = createFakePm2Env();
+  let fetchMode = "ok";
+  let requestedUrl = null;
+  let spawnCalls = [];
+  let spawnBehavior = "success";
+
+  const fakeFetch = async (url) => {
+    requestedUrl = url;
+    if (fetchMode === "network-error") {
+      throw new Error("connect ECONNREFUSED 127.0.0.1:11434");
+    }
+    if (fetchMode === "http-error") {
+      return { ok: false, status: 500, json: async () => ({}) };
+    }
+    if (fetchMode === "empty") {
+      return { ok: true, status: 200, json: async () => ({ models: [] }) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        models: [
+          {
+            name: "qwen3:8b",
+            size: 5200000000,
+            details: { parameter_size: "8B", quantization_level: "Q4_K_M", family: "qwen3" },
+          },
+          {
+            name: "llama3.2:3b",
+            size: 2000000000,
+            details: { parameter_size: "3.2B", quantization_level: "Q4_K_M", family: "llama" },
+          },
+        ],
+      }),
+    };
+  };
+
+  const fakeSpawn = (cmd, args) => {
+    spawnCalls.push({ cmd, args });
+    const proc = new EventEmitter();
+    proc.stdin = new PassThrough();
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+
+    process.nextTick(() => {
+      if (spawnBehavior === "spawn-error") {
+        proc.emit("error", new Error("ENOENT"));
+        return;
+      }
+      if (spawnBehavior === "exit-error") {
+        proc.stderr.end("model not found");
+        proc.emit("close", 1);
+        return;
+      }
+      proc.stdout.end("Server looks healthy.\n");
+      proc.emit("close", 0);
+    });
+
+    return proc;
+  };
+
+  const app = createApp({
+    pm2: env.fakePm2,
+    execFile: env.execFile,
+    enableSysinfo: false,
+    minecraftRouter: express.Router(),
+    fetch: fakeFetch,
+    spawn: fakeSpawn,
+    ollamaHost: "0.0.0.0:11434/",
+    sgptPath: "/fake/bin/sgpt",
+  });
+
+  // 1. Lists and sorts installed Ollama models and normalizes 0.0.0.0 -> 127.0.0.1
+  const modelsRes = await invokeApp(app, "GET", "/api/helper/models");
+  assert.equal(modelsRes.status, 200);
+  assert.equal(requestedUrl, "http://127.0.0.1:11434/api/tags");
+  const modelsJson = await modelsRes.json();
+  assert.deepEqual(
+    modelsJson.models.map((m) => m.name),
+    ["llama3.2:3b", "qwen3:8b"]
+  );
+  assert.equal(modelsJson.models[0].parameter_size, "3.2B");
+
+  // 2. Handles empty model list cleanly
+  fetchMode = "empty";
+  const emptyRes = await invokeApp(app, "GET", "/api/helper/models");
+  assert.equal(emptyRes.status, 200);
+  assert.deepEqual(await emptyRes.json(), { models: [] });
+
+  // 3. Handles Ollama HTTP error and unreachable service with 503
+  fetchMode = "http-error";
+  const httpErrRes = await invokeApp(app, "GET", "/api/helper/models");
+  assert.equal(httpErrRes.status, 503);
+  assert.deepEqual((await httpErrRes.json()).models, []);
+
+  fetchMode = "network-error";
+  const netErrRes = await invokeApp(app, "GET", "/api/helper/models");
+  assert.equal(netErrRes.status, 503);
+  assert.match((await netErrRes.json()).error, /Ollama/i);
+
+  // 4. Rejects Gemini cloud models, missing inputs, and CLI flag injection
+  for (const badPayload of [
+    { prompt: "", model: "qwen3:8b" },
+    { prompt: "hello", model: "" },
+    { prompt: "hello", model: "gemini-3.5-flash-lite" },
+    { prompt: "hello", model: "gemini/gemini-2.5-flash" },
+    { prompt: "hello", model: "--shell" },
+  ]) {
+    const badRes = await invokeApp(app, "POST", "/api/send-prompt", badPayload);
+    assert.equal(badRes.status, 400);
+  }
+  assert.equal(spawnCalls.length, 0);
+
+  // 5. Invokes sgpt with ollama/<model> for valid local model
+  const okRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "Check PM2 status",
+    model: "qwen3:8b",
+    session_id: "matrix_12345",
+  });
+  assert.equal(okRes.status, 200);
+  assert.deepEqual(await okRes.json(), { message: "Server looks healthy." });
+  assert.equal(spawnCalls[0].cmd, "/fake/bin/sgpt");
+  assert.deepEqual(spawnCalls[0].args, [
+    "--no-cache",
+    "--chat",
+    "matrix_12345",
+    "--model",
+    "ollama/qwen3:8b",
+    "Check PM2 status",
+  ]);
+
+  // 6. Handles sgpt non-zero exit and spawn error
+  spawnBehavior = "exit-error";
+  const exitErrRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "hi",
+    model: "qwen3:8b",
+  });
+  assert.equal(exitErrRes.status, 500);
+  assert.equal((await exitErrRes.json()).error, "model not found");
+
+  spawnBehavior = "spawn-error";
+  const spawnErrRes = await invokeApp(app, "POST", "/api/send-prompt", {
+    prompt: "hi",
+    model: "qwen3:8b",
+  });
+  assert.equal(spawnErrRes.status, 500);
+  assert.match((await spawnErrRes.json()).error, /sgpt/i);
 });

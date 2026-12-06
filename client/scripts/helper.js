@@ -2,9 +2,184 @@
 const modelSelector = document.getElementById("model-selector");
 const modelSelectorBtn = document.getElementById("model-selector-btn");
 const selectedModelLabel = document.getElementById("selected-model-label");
-const modelOptions = document.querySelectorAll(".model-option");
+const modelOptionsList = document.getElementById("model-options-list");
+const refreshModelsBtn = document.getElementById("refresh-models-btn");
 
-let currentAiModel = "gemini-3.5-flash-lite";
+const MODEL_STORAGE_KEY = "matrix_helper_model";
+let currentAiModel = "";
+let isLoadingModels = false;
+let isSendingPrompt = false;
+
+function closeModelDropdown() {
+    if (!modelSelector || !modelSelectorBtn) return;
+    modelSelector.classList.remove("open");
+    modelSelectorBtn.setAttribute("aria-expanded", "false");
+}
+
+function updateSendButtonState() {
+    if (send_prompt_button) {
+        send_prompt_button.disabled = isSendingPrompt || !currentAiModel;
+    }
+}
+
+function formatModelSize(bytes) {
+    if (typeof bytes !== "number" || bytes <= 0) return "";
+    const gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return `${gb.toFixed(1)} GB`;
+    const mb = bytes / (1024 * 1024);
+    return `${Math.round(mb)} MB`;
+}
+
+function buildModelTag(model) {
+    const parts = [];
+    if (model.parameter_size) parts.push(model.parameter_size);
+    if (model.quantization_level) parts.push(model.quantization_level);
+    const sizeText = formatModelSize(model.size);
+    if (sizeText) parts.push(sizeText);
+    return parts.length > 0 ? parts.join(" • ") : "Local • Ollama";
+}
+
+function selectModel(modelName) {
+    currentAiModel = modelName;
+    if (modelSelector) {
+        modelSelector.setAttribute("data-selected-model", modelName);
+        modelSelector.classList.remove("unavailable");
+    }
+    if (selectedModelLabel) {
+        selectedModelLabel.textContent = modelName;
+    }
+    try {
+        localStorage.setItem(MODEL_STORAGE_KEY, modelName);
+    } catch (_err) {
+        // Ignore storage errors in restricted contexts
+    }
+    if (modelOptionsList) {
+        modelOptionsList.querySelectorAll(".model-option").forEach(function (opt) {
+            const isActive = opt.getAttribute("data-model") === modelName;
+            opt.classList.toggle("active", isActive);
+            opt.setAttribute("aria-selected", String(isActive));
+        });
+    }
+    updateSendButtonState();
+}
+
+function renderModelEmptyState(message, labelText) {
+    currentAiModel = "";
+    if (modelSelector) {
+        modelSelector.setAttribute("data-selected-model", "");
+        modelSelector.classList.add("unavailable");
+    }
+    if (selectedModelLabel) {
+        selectedModelLabel.textContent = labelText;
+    }
+    if (modelOptionsList) {
+        modelOptionsList.innerHTML = "";
+        const emptyEl = document.createElement("p");
+        emptyEl.className = "model-empty-state";
+        emptyEl.textContent = message;
+        modelOptionsList.appendChild(emptyEl);
+    }
+    updateSendButtonState();
+}
+
+async function LoadHelperModels() {
+    if (isLoadingModels) return;
+    isLoadingModels = true;
+
+    if (refreshModelsBtn) {
+        refreshModelsBtn.disabled = true;
+    }
+    if (!currentAiModel && selectedModelLabel) {
+        selectedModelLabel.textContent = "Loading models...";
+    }
+
+    try {
+        const response = await fetch("/api/helper/models");
+        const data = await response.json();
+
+        if (!response.ok) {
+            renderModelEmptyState(data.error || "Could not reach Ollama.", "Ollama offline");
+            return;
+        }
+
+        const models = Array.isArray(data.models) ? data.models : [];
+        if (models.length === 0) {
+            renderModelEmptyState(
+                "No Ollama models installed. Pull one on the server with ollama pull.",
+                "No models found"
+            );
+            return;
+        }
+
+        if (modelOptionsList) {
+            modelOptionsList.innerHTML = "";
+            models.forEach(function (model) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "model-option";
+                btn.setAttribute("role", "option");
+                btn.setAttribute("aria-selected", "false");
+                btn.setAttribute("data-model", model.name);
+
+                const infoSpan = document.createElement("span");
+                infoSpan.className = "model-option-info";
+
+                const nameSpan = document.createElement("span");
+                nameSpan.className = "model-option-name";
+                nameSpan.textContent = model.name;
+
+                const tagSpan = document.createElement("span");
+                tagSpan.className = "model-option-tag";
+                tagSpan.textContent = buildModelTag(model);
+
+                const checkSpan = document.createElement("span");
+                checkSpan.className = "model-option-check";
+                checkSpan.textContent = "✓";
+
+                infoSpan.appendChild(nameSpan);
+                infoSpan.appendChild(tagSpan);
+                btn.appendChild(infoSpan);
+                btn.appendChild(checkSpan);
+
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    selectModel(model.name);
+                    closeModelDropdown();
+                });
+
+                modelOptionsList.appendChild(btn);
+            });
+        }
+
+        let savedModel = "";
+        try {
+            savedModel = localStorage.getItem(MODEL_STORAGE_KEY) || "";
+        } catch (_err) {
+            savedModel = "";
+        }
+
+        const availableNames = models.map(function (m) {
+            return m.name;
+        });
+        let chosen = availableNames[0];
+        if (currentAiModel && availableNames.includes(currentAiModel)) {
+            chosen = currentAiModel;
+        } else if (savedModel && availableNames.includes(savedModel)) {
+            chosen = savedModel;
+        }
+
+        selectModel(chosen);
+    } catch (err) {
+        console.error(err);
+        renderModelEmptyState("Could not reach Ollama.", "Ollama offline");
+    } finally {
+        isLoadingModels = false;
+        if (refreshModelsBtn) {
+            refreshModelsBtn.disabled = false;
+        }
+        updateSendButtonState();
+    }
+}
 
 if (modelSelector && modelSelectorBtn) {
     modelSelectorBtn.addEventListener("click", function (e) {
@@ -13,32 +188,22 @@ if (modelSelector && modelSelectorBtn) {
         modelSelectorBtn.setAttribute("aria-expanded", String(isOpen));
     });
 
-    modelOptions.forEach(function (option) {
-        option.addEventListener("click", function (e) {
+    if (refreshModelsBtn) {
+        refreshModelsBtn.addEventListener("click", function (e) {
             e.stopPropagation();
-            const modelValue = option.getAttribute("data-model");
-            const modelLabel = option.getAttribute("data-label");
-
-            currentAiModel = modelValue;
-            modelSelector.setAttribute("data-selected-model", modelValue);
-            selectedModelLabel.textContent = modelLabel;
-
-            modelOptions.forEach(function (opt) {
-                opt.classList.remove("active");
-                opt.setAttribute("aria-selected", "false");
-            });
-            option.classList.add("active");
-            option.setAttribute("aria-selected", "true");
-
-            modelSelector.classList.remove("open");
-            modelSelectorBtn.setAttribute("aria-expanded", "false");
+            LoadHelperModels();
         });
-    });
+    }
 
     document.addEventListener("click", function (e) {
         if (!modelSelector.contains(e.target)) {
-            modelSelector.classList.remove("open");
-            modelSelectorBtn.setAttribute("aria-expanded", "false");
+            closeModelDropdown();
+        }
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+            closeModelDropdown();
         }
     });
 }
@@ -169,10 +334,9 @@ function appendChatMessage(role, contentHtml, modelName) {
 
 async function sendPrompt() {
     const prompt = prompt_input.value.trim();
-    if (!prompt) return;
+    if (!prompt || !currentAiModel || isSendingPrompt) return;
 
     const model = currentAiModel;
-    const modelLabel = selectedModelLabel ? selectedModelLabel.innerText : model;
 
     // Clear input and show user message bubble
     prompt_input.value = "";
@@ -182,11 +346,12 @@ async function sendPrompt() {
     const aiBubble = appendChatMessage(
         "ai",
         `<div class="ai-thinking"><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-dot"></span><span class="thinking-text">Thinking...</span></div>`,
-        modelLabel
+        model
     );
     const aiBody = aiBubble.querySelector(".ai-message-body");
 
-    send_prompt_button.disabled = true;
+    isSendingPrompt = true;
+    updateSendButtonState();
 
     try {
         const response = await fetch("/api/send-prompt", {
@@ -214,7 +379,8 @@ async function sendPrompt() {
         aiBubble.classList.add("error-message");
         aiBody.innerHTML = `<p class="ai-error-text">Could not reach the server. Please check your connection.</p>`;
     } finally {
-        send_prompt_button.disabled = false;
+        isSendingPrompt = false;
+        updateSendButtonState();
         helper_chat_area.scrollTop = helper_chat_area.scrollHeight;
     }
 }
@@ -228,3 +394,6 @@ prompt_input.addEventListener("keydown", function (e) {
         sendPrompt();
     }
 });
+
+updateSendButtonState();
+LoadHelperModels();

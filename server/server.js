@@ -16,6 +16,20 @@ const { createCloudflareManager } = require("./cloudflare-manager");
 const { createStorageManager } = require("./storage-manager");
 
 /**
+ * Normalizes OLLAMA_HOST into a base HTTP URL suitable for local fetch calls.
+ */
+function normalizeOllamaHost(rawHost) {
+  let host = typeof rawHost === "string" ? rawHost.trim() : "";
+  if (!host) {
+    return "http://127.0.0.1:11434";
+  }
+  if (!/^https?:\/\//i.test(host)) {
+    host = `http://${host}`;
+  }
+  return host.replace(/^(https?:\/\/)0\.0\.0\.0(?=[:/]|$)/i, "$1127.0.0.1").replace(/\/+$/, "");
+}
+
+/**
  * Creates the configured Express application without binding a port or connecting to PM2 automatically.
  */
 function createApp(options = {}) {
@@ -25,6 +39,10 @@ function createApp(options = {}) {
   const dashboardPort = options.dashboardPort !== undefined ? options.dashboardPort : process.env.SERVER_PORT;
   const dashboardPid = options.dashboardPid !== undefined ? options.dashboardPid : process.pid;
   const minecraftRouter = options.minecraftRouter || defaultMinecraftRouter;
+  const fetchFn = options.fetch || global.fetch;
+  const spawnFn = options.spawn || spawn;
+  const ollamaBaseUrl = normalizeOllamaHost(options.ollamaHost || process.env.OLLAMA_HOST);
+  const sgptPath = options.sgptPath || path.join(os.homedir(), ".local", "bin", "sgpt");
 
   const pm2Manager = options.pm2Manager || createPm2Manager({
     pm2: pm2Client,
@@ -809,60 +827,119 @@ app.get("/api/get-ngrok-tunnels", async (req, res) => {
 });
 
 
-// Prompting ai
+// Prompting AI (Local Ollama models via sgpt)
+
+app.get("/api/helper/models", async (req, res) => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+
+  try {
+    const response = await fetchFn(`${ollamaBaseUrl}/api/tags`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return res.status(503).json({
+        error: "Ollama returned an error while listing models.",
+        models: [],
+      });
+    }
+
+    const data = await response.json();
+    const rawModels = Array.isArray(data && data.models) ? data.models : [];
+    const models = rawModels
+      .map((m) => {
+        const name = typeof (m && (m.name || m.model)) === "string" ? (m.name || m.model).trim() : "";
+        if (!name) return null;
+        const details = (m && m.details) || {};
+        return {
+          name,
+          size: typeof m.size === "number" ? m.size : null,
+          parameter_size: typeof details.parameter_size === "string" ? details.parameter_size : null,
+          quantization_level: typeof details.quantization_level === "string" ? details.quantization_level : null,
+          family: typeof details.family === "string" ? details.family : null,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    return res.status(200).json({ models });
+  } catch (err) {
+    console.error("Failed to list Ollama models:", err);
+    return res.status(503).json({
+      error: "Could not reach Ollama. Make sure the Ollama service is running.",
+      models: [],
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
 
 app.post("/api/send-prompt", (req, res) => {
-  const user_prompt = req.body.prompt;
-  const model = req.body.model;
-  const session_id = req.body.session_id || "default_matrix_chat";
-  
-  let litellm_model;
-  if (model === "gemini-3.5-flash-lite") {
-    litellm_model = "gemini/gemini-3.5-flash-lite";
-  }
-  else{
-    litellm_model = `ollama/${model}`;
+  const body = req.body || {};
+  const user_prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!user_prompt) {
+    return res.status(400).json({ error: "Prompt is required." });
   }
 
-  const sgpt_path = path.join(os.homedir(), ".local", "bin", "sgpt");
+  const cleanModel = typeof body.model === "string" ? body.model.trim() : "";
+  if (!cleanModel) {
+    return res.status(400).json({ error: "Please select an installed Ollama model." });
+  }
+  if (/^gemini(?:[-/]|$)/i.test(cleanModel)) {
+    return res.status(400).json({ error: "Gemini cloud models are disabled. Select a local Ollama model." });
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(cleanModel)) {
+    return res.status(400).json({ error: "Invalid model name." });
+  }
 
-  // Spawn the sgpt process
-  const sgpt_process = spawn(sgpt_path, [
+  const rawSessionId = typeof body.session_id === "string" ? body.session_id.trim() : "";
+  const sessionId = /^[A-Za-z0-9_-]{1,64}$/.test(rawSessionId) ? rawSessionId : "default_matrix_chat";
+  const litellm_model = `ollama/${cleanModel}`;
+
+  const sgpt_process = spawnFn(sgptPath, [
     "--no-cache",
     "--chat",
-    session_id,
+    sessionId,
     "--model",
     litellm_model,
-    user_prompt
+    user_prompt,
   ]);
 
-  sgpt_process.stdin.end();
+  if (sgpt_process.stdin) {
+    sgpt_process.stdin.end();
+  }
 
   let ai_response = "";
   let error_out = "";
 
-  // collect the data output
-  sgpt_process.stdout.on("data", (chunk) => {
-    ai_response += chunk.toString();
-  });
+  if (sgpt_process.stdout) {
+    sgpt_process.stdout.on("data", (chunk) => {
+      ai_response += chunk.toString();
+    });
+  }
 
-  sgpt_process.stderr.on("data", (chunk) => {
-    error_out += chunk.toString();
-  });
+  if (sgpt_process.stderr) {
+    sgpt_process.stderr.on("data", (chunk) => {
+      error_out += chunk.toString();
+    });
+  }
 
   sgpt_process.on("close", (code) => {
-    if (code !== 0){
+    if (res.headersSent) return;
+    if (code !== 0) {
       console.error("sgpt error:", error_out);
-      return res.status(500).json({error: error_out || "sgpt failed"});
+      return res.status(500).json({ error: error_out.trim() || "sgpt failed" });
     }
-    
-    res.status(200).json({ message: ai_response.trim()});
 
+    return res.status(200).json({ message: ai_response.trim() });
   });
 
   sgpt_process.on("error", (err) => {
     console.error("Failed to start sgpt", err);
-    res.status(500).json({ error: "Failed to start sgpt process" });
+    if (res.headersSent) return;
+    return res.status(500).json({ error: "Failed to start sgpt process" });
   });
 });
 

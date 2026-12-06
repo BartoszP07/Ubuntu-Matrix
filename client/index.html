@@ -197,7 +197,7 @@
                             </svg>
                         </span>
                         <span class="welcome-tile-title">Matrix Helper</span>
-                        <span class="welcome-tile-desc">Query cloud or local Ollama models with server context.</span>
+                        <span class="welcome-tile-desc">Query installed local Ollama models with server context.</span>
                     </button>
                 </div>
             </div>
@@ -763,45 +763,21 @@
                         <textarea id="prompt-input" rows="1" placeholder="Ask Matrix Helper..." aria-label="Prompt"></textarea>
 
                         <div class="composer-actions">
-                            <div class="model-selector" id="model-selector" data-selected-model="gemini-3.5-flash-lite">
+                            <div class="model-selector" id="model-selector" data-selected-model="">
                                 <button type="button" id="model-selector-btn" class="model-selector-btn" aria-haspopup="listbox" aria-expanded="false">
                                     <span class="model-dot" aria-hidden="true"></span>
-                                    <span id="selected-model-label">gemini-3.5-flash-lite</span>
+                                    <span id="selected-model-label">Loading models...</span>
                                     <svg class="model-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <polyline points="6 9 12 15 18 9"></polyline>
                                     </svg>
                                 </button>
 
                                 <div class="model-dropdown-menu" id="model-dropdown-menu" role="listbox" aria-label="Select AI Model">
-                                    <div class="model-dropdown-header">Select Model</div>
-                                    <button type="button" class="model-option active" role="option" aria-selected="true" data-model="gemini-3.5-flash-lite" data-label="gemini-3.5-flash-lite">
-                                        <span class="model-option-info">
-                                            <span class="model-option-name">gemini-3.5-flash-lite</span>
-                                            <span class="model-option-tag">Cloud • Fast</span>
-                                        </span>
-                                        <span class="model-option-check">✓</span>
-                                    </button>
-                                    <button type="button" class="model-option" role="option" aria-selected="false" data-model="qwen3:8b" data-label="qwen3:8b">
-                                        <span class="model-option-info">
-                                            <span class="model-option-name">qwen3:8b</span>
-                                            <span class="model-option-tag">Local • Reasoning</span>
-                                        </span>
-                                        <span class="model-option-check">✓</span>
-                                    </button>
-                                    <button type="button" class="model-option" role="option" aria-selected="false" data-model="qwen2.5-coder:7b" data-label="qwen2.5-coder:7b">
-                                        <span class="model-option-info">
-                                            <span class="model-option-name">qwen2.5-coder:7b</span>
-                                            <span class="model-option-tag">Local • Coding</span>
-                                        </span>
-                                        <span class="model-option-check">✓</span>
-                                    </button>
-                                    <button type="button" class="model-option" role="option" aria-selected="false" data-model="llama3.2:3b" data-label="llama3.2:3b">
-                                        <span class="model-option-info">
-                                            <span class="model-option-name">llama3.2:3b</span>
-                                            <span class="model-option-tag">Local • Ollama</span>
-                                        </span>
-                                        <span class="model-option-check">✓</span>
-                                    </button>
+                                    <div class="model-dropdown-header">
+                                        <span>Ollama Models</span>
+                                        <button type="button" id="refresh-models-btn" class="model-refresh-btn" aria-label="Refresh installed models">Refresh</button>
+                                    </div>
+                                    <div id="model-options-list" class="model-options-list"></div>
                                 </div>
                             </div>
 
