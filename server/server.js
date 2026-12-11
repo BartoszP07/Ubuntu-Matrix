@@ -159,8 +159,8 @@ function createApp(options = {}) {
 
     const pm2_id = Number(rawId);
     try {
-      await pm2Manager.pm2RestartProcess(pm2_id, { updateEnv: true });
-      return res.status(200).json({ ok: true, message: "Process restarted", pm_id: pm2_id });
+      const result = await pm2Manager.restartProcess(pm2_id);
+      return res.status(result.statusCode).json(result);
     } catch (error) {
       console.error("Failed to restart process:", error);
       return res.status(500).json({ error: "Failed to restart process" });
@@ -855,6 +855,8 @@ app.delete("/api/helper/images/:filename", (req, res) => {
  */
 function startServer(portOverride) {
   const port = portOverride !== undefined ? portOverride : process.env.SERVER_PORT;
+  // Prevent PM2 programmatic start/restart from leaking Ubuntu-Matrix's SERVER_PORT into managed apps.
+  delete process.env.SERVER_PORT;
   const defaultPm2 = require("pm2");
 
   defaultPm2.connect(function (err) {

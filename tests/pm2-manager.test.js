@@ -562,3 +562,110 @@ test("gitPullProcess validates process, checks .git, runs git pull, and handles 
     fs.rmSync(baseDir, { recursive: true, force: true });
   }
 });
+
+test("restartProcess uses ecosystem.config.js when present, omits updateEnv otherwise, and handles self-restart", async () => {
+  const baseDir = makeTempDir();
+  try {
+    const ecoDir = path.join(baseDir, "eco-app");
+    fs.mkdirSync(ecoDir, { recursive: true });
+    fs.writeFileSync(path.join(ecoDir, "index.js"), "console.log(process.env.SERVER_PORT);\n", "utf8");
+    fs.writeFileSync(
+      path.join(ecoDir, "ecosystem.config.js"),
+      `module.exports = { apps: [{ name: "eco-alias", script: "index.js", cwd: ".", env: { SERVER_PORT: "3333", NODE_ENV: "production" } }] };`,
+      "utf8"
+    );
+
+    const procs = [
+      {
+        name: "eco-proc",
+        pm_id: 1,
+        pid: 101,
+        pm2_env: {
+          status: "errored",
+          pm_cwd: ecoDir,
+          pm_exec_path: path.join(ecoDir, "index.js"),
+          env: { SERVER_PORT: "2000" },
+        },
+      },
+      {
+        name: "plain-proc",
+        pm_id: 2,
+        pid: 102,
+        pm2_env: {
+          status: "online",
+          pm_cwd: path.join(baseDir, "plain"),
+          pm_exec_path: "/usr/bin/python3",
+          env: {},
+        },
+      },
+      {
+        name: "Ubuntu-Matrix",
+        pm_id: 0,
+        pid: 999,
+        pm2_env: {
+          status: "online",
+          pm_cwd: path.join(baseDir, "Ubuntu-Matrix"),
+          pm_exec_path: path.join(baseDir, "Ubuntu-Matrix", "server", "server.js"),
+          env: { SERVER_PORT: "2000" },
+        },
+      },
+    ];
+
+    const startCalls = [];
+    const restartCalls = [];
+
+    const manager = createPm2Manager({
+      baseDir: baseDir,
+      dashboardPid: 999,
+      pm2: {
+        describe: (id, cb) => cb(null, procs.filter((p) => p.pm_id === Number(id))),
+        start: (appConfig, opts, cb) => {
+          startCalls.push({ appConfig, opts });
+          cb(null, [appConfig]);
+        },
+        restart: function (id, opts, cb) {
+          if (typeof opts === "function") {
+            restartCalls.push({ argCount: 2, id, opts: undefined });
+            opts(null, []);
+            return;
+          }
+          restartCalls.push({ argCount: 3, id, opts });
+          cb(null, []);
+        },
+      },
+      execFile: (_cmd, _args, _opts, cb) => cb(null, ""),
+    });
+
+    assert.equal((await manager.restartProcess("bad")).statusCode, 400);
+    assert.equal((await manager.restartProcess(99)).statusCode, 404);
+
+    // Ecosystem process: heals poisoned env and preserves PM2 process name + resolved cwd
+    const ecoRes = await manager.restartProcess(1);
+    assert.equal(ecoRes.statusCode, 200);
+    assert.equal(ecoRes.mode, "ecosystem");
+    assert.equal(startCalls.length, 1);
+    assert.equal(startCalls[0].appConfig.name, "eco-proc");
+    assert.equal(startCalls[0].appConfig.cwd, ecoDir);
+    assert.equal(startCalls[0].appConfig.env.SERVER_PORT, "3333");
+
+    // Non-ecosystem process: calls 2-arg pm2.restart without opts/updateEnv
+    const plainRes = await manager.restartProcess(2);
+    assert.equal(plainRes.statusCode, 200);
+    assert.equal(plainRes.mode, "pm2");
+    assert.equal(restartCalls.length, 1);
+    assert.equal(restartCalls[0].argCount, 2);
+    assert.equal(restartCalls[0].id, 2);
+
+    // Self-restart: responds immediately and triggers deferred restart
+    const selfRes = await manager.restartProcess(0);
+    assert.equal(selfRes.statusCode, 200);
+    assert.equal(selfRes.self_restart, true);
+    assert.equal(restartCalls.length, 1);
+
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    assert.equal(restartCalls.length, 2);
+    assert.equal(restartCalls[1].id, 0);
+  } finally {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  }
+});

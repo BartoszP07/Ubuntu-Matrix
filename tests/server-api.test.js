@@ -34,6 +34,8 @@ function createFakePm2Env() {
   let ignoreEnvPortApps = new Set();
   let crashOnStartApps = new Set();
   const gitCalls = [];
+  const startCalls = [];
+  const restartCalls = [];
   let gitHandler = (_args, _opts, cb) => cb(null, "Already up to date.\n", "");
 
   function buildExecFile() {
@@ -124,7 +126,9 @@ function createFakePm2Env() {
     start(appConfig, opts, cb) {
       if (typeof opts === "function") {
         cb = opts;
+        opts = undefined;
       }
+      startCalls.push({ appConfig: JSON.parse(JSON.stringify(appConfig)), opts });
       if (failNextStart) {
         failNextStart = false;
         cb(new Error("Simulated PM2 start failure"));
@@ -165,8 +169,9 @@ function createFakePm2Env() {
     restart(id, opts, cb) {
       if (typeof opts === "function") {
         cb = opts;
-        opts = {};
+        opts = undefined;
       }
+      restartCalls.push({ id: Number(id), opts: opts ? JSON.parse(JSON.stringify(opts)) : undefined });
       if (failNextStart) {
         failNextStart = false;
         cb(new Error("Simulated PM2 restart failure"));
@@ -182,8 +187,8 @@ function createFakePm2Env() {
       if (opts && Array.isArray(opts.args)) {
         proc.pm2_env.args = opts.args;
       }
-      if (opts && opts.SERVER_PORT) {
-        proc.pm2_env.env.SERVER_PORT = String(opts.SERVER_PORT);
+      if (opts && opts.updateEnv === true && process.env.SERVER_PORT !== undefined) {
+        proc.pm2_env.env.SERVER_PORT = String(process.env.SERVER_PORT);
       }
 
       applyRunningPort(proc);
@@ -229,6 +234,8 @@ function createFakePm2Env() {
     addIgnoreEnvPortApp: (name) => ignoreEnvPortApps.add(name),
     addCrashOnStartApp: (name) => crashOnStartApps.add(name),
     gitCalls,
+    startCalls,
+    restartCalls,
     setGitHandler: (fn) => {
       gitHandler = fn;
     },
@@ -396,7 +403,15 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
     minecraftRouter: express.Router(),
   });
 
+  const prevServerPort = process.env.SERVER_PORT;
+  process.env.SERVER_PORT = "2000";
+
   t.after(() => {
+    if (prevServerPort === undefined) {
+      delete process.env.SERVER_PORT;
+    } else {
+      process.env.SERVER_PORT = prevServerPort;
+    }
     fs.rmSync(baseDir, { recursive: true, force: true });
   });
 
@@ -446,9 +461,31 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   assert.equal(stopRes.status, 200);
   assert.equal((await stopRes.json()).ok, true);
 
+  // Restarting a non-ecosystem process (piper-tts) must not pass updateEnv: true or inject SERVER_PORT=2000
   const restartRes = await invokeApp(app, "POST", "/api/process/8/restart");
   assert.equal(restartRes.status, 200);
-  assert.equal((await restartRes.json()).ok, true);
+  const restartJson = await restartRes.json();
+  assert.equal(restartJson.ok, true);
+  assert.equal(restartJson.mode, "pm2");
+  const lastPiperRestart = env.restartCalls[env.restartCalls.length - 1];
+  assert.equal(lastPiperRestart.id, 8);
+  assert.equal(lastPiperRestart.opts, undefined);
+  assert.equal(env.processes.find((p) => p.pm_id === 8).pm2_env.env.SERVER_PORT, undefined);
+
+  // Restarting an ecosystem-backed process heals a poisoned SERVER_PORT=2000 from its ecosystem.config.js
+  const autoProc = env.processes.find((p) => p.pm_id === 6);
+  autoProc.pm2_env.env.SERVER_PORT = "2000";
+  const ecoRestartRes = await invokeApp(app, "POST", "/api/process/6/restart");
+  assert.equal(ecoRestartRes.status, 200);
+  const ecoRestartJson = await ecoRestartRes.json();
+  assert.equal(ecoRestartJson.ok, true);
+  assert.equal(ecoRestartJson.mode, "ecosystem");
+  assert.equal(autoProc.pm2_env.env.SERVER_PORT, "3005");
+  assert.deepEqual(env.socketsByPid.get(autoProc.pid), [3005]);
+
+  // Missing process ID returns 404
+  const missingRestartRes = await invokeApp(app, "POST", "/api/process/999/restart");
+  assert.equal(missingRestartRes.status, 404);
 
   // 3. Create new server with new ecosystem config syncs .env, creates valid { apps: [...] }, starts & verifies
   const newAppDir = path.join(baseDir, "fresh-app");
@@ -539,7 +576,7 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   const libEcoAfter = readFullEcosystem(path.join(libPublicDir, "ecosystem.config.js"));
   assert.equal(libEcoAfter.apps[0].env.PUBLIC_PORT, "3044");
 
-  // 7. Change port on active piper-tts updates CLI --port args via pm2.restart
+  // 7. Change port on active piper-tts updates CLI --port args via pm2.restart without updateEnv
   const changePiperRes = await invokeApp(app, "POST", "/api/change-server-port", {
     id: 8,
     root: "piper-tts",
@@ -549,6 +586,41 @@ test("API integration: get-pm2-data, process controls, create new ecosystem, cre
   const changePiperJson = await changePiperRes.json();
   assert.equal(changePiperJson.verified, true);
   assert.equal(changePiperJson.actual_port, 5005);
+  const piperPortRestart = env.restartCalls[env.restartCalls.length - 1];
+  assert.equal(piperPortRestart.opts.updateEnv, undefined);
+  assert.equal(env.processes.find((p) => p.pm_id === 8).pm2_env.env.SERVER_PORT, undefined);
+
+  // 7b. Change port on a .env-only process (no ecosystem.config.js, no CLI --port) applies new SERVER_PORT cleanly
+  const envOnlyDir = path.join(baseDir, "env-only-app");
+  fs.mkdirSync(envOnlyDir, { recursive: true });
+  fs.writeFileSync(path.join(envOnlyDir, "server.js"), "const p = process.env.SERVER_PORT;\n", "utf8");
+  fs.writeFileSync(path.join(envOnlyDir, ".env"), "SERVER_PORT=4100\n", "utf8");
+  env.processes.push({
+    name: "env-only-app",
+    pm_id: 9,
+    pid: 4150999,
+    monit: { cpu: 0, memory: 20 * 1024 * 1024 },
+    pm2_env: {
+      status: "online",
+      pm_cwd: envOnlyDir,
+      pm_exec_path: path.join(envOnlyDir, "server.js"),
+      env: { SERVER_PORT: "4100" },
+      pm_uptime: Date.now() - 10000,
+    },
+  });
+  env.socketsByPid.set(4150999, [4100]);
+
+  const changeEnvOnlyRes = await invokeApp(app, "POST", "/api/change-server-port", {
+    id: 9,
+    root: "env-only-app",
+    port: 4155,
+  });
+  assert.equal(changeEnvOnlyRes.status, 200);
+  const changeEnvOnlyJson = await changeEnvOnlyRes.json();
+  assert.equal(changeEnvOnlyJson.verified, true);
+  assert.equal(changeEnvOnlyJson.actual_port, 4155);
+  assert.equal(inspectEnvFile(envOnlyDir).value, "4155");
+  assert.equal(env.processes.find((p) => p.pm_id === 9).pm2_env.env.SERVER_PORT, "4155");
 
   // 8. Rollback on PM2 start failure and never call pm2.disconnect()
   env.setFailNextStart(true);

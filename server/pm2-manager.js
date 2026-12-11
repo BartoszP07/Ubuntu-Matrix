@@ -1157,14 +1157,78 @@ function createPm2Manager(deps) {
 
   function pm2RestartProcess(pmId, opts) {
     return new Promise(function (resolve, reject) {
-      pm2.restart(pmId, opts, function (err, apps) {
+      const cb = function (err, apps) {
         if (err) {
           reject(err);
           return;
         }
         resolve(apps);
-      });
+      };
+
+      if (opts && Object.keys(opts).length > 0) {
+        pm2.restart(pmId, opts, cb);
+      } else {
+        pm2.restart(pmId, cb);
+      }
     });
+  }
+
+  /**
+   * Restarts a PM2 process from its ecosystem.config.js when present, or preserves its stored env otherwise.
+   */
+  async function restartProcess(rawId) {
+    if (rawId === undefined || rawId === null || !/^\d+$/.test(String(rawId).trim())) {
+      return { statusCode: 400, ok: false, error: "Invalid process ID" };
+    }
+
+    const pmId = Number(rawId);
+    const descList = await pm2Describe(pmId);
+    const proc = descList[0];
+    if (!proc) {
+      return { statusCode: 404, ok: false, error: "Process not found" };
+    }
+
+    const isSelfRestart = Number(proc.pid) > 0 && Number(proc.pid) === Number(dashboardPid);
+    const ecoMatch = findProcessEcosystem(proc, baseDir);
+
+    const runRestart = function () {
+      if (ecoMatch) {
+        const appConfig = cloneConfig(ecoMatch.appConfig);
+        appConfig.name = proc.name;
+        appConfig.cwd = ecoMatch.envDir;
+        return pm2StartApp(appConfig);
+      }
+      return pm2RestartProcess(pmId);
+    };
+
+    const mode = ecoMatch ? "ecosystem" : "pm2";
+
+    if (isSelfRestart) {
+      setTimeout(function () {
+        runRestart().catch(function (restartErr) {
+          console.error("Failed to restart dashboard:", restartErr);
+        });
+      }, 250);
+
+      return {
+        statusCode: 200,
+        ok: true,
+        message: "Restarting Ubuntu-Matrix now.",
+        pm_id: pmId,
+        mode: mode,
+        self_restart: true,
+      };
+    }
+
+    await runRestart();
+
+    return {
+      statusCode: 200,
+      ok: true,
+      message: ecoMatch ? "Process restarted from ecosystem.config.js" : "Process restarted",
+      pm_id: pmId,
+      mode: mode,
+    };
   }
 
   function pm2StopProcess(pmId) {
@@ -2250,7 +2314,6 @@ function createPm2Manager(deps) {
     if (argUpdate.updated) {
       try {
         await pm2RestartProcess(pmId, {
-          updateEnv: true,
           args: argUpdate.args,
         });
       } catch (err) {
@@ -2299,10 +2362,21 @@ function createPm2Manager(deps) {
         });
 
         try {
-          await pm2RestartProcess(pmId, {
-            updateEnv: true,
-            SERVER_PORT: String(newPort),
-          });
+          const envRestartConfig = {
+            name: proc.name,
+            script: pm2Env.pm_exec_path,
+            cwd: pm2Env.pm_cwd,
+            env: {
+              SERVER_PORT: String(newPort),
+            },
+          };
+          if (pm2Env.args !== undefined) {
+            envRestartConfig.args = pm2Env.args;
+          }
+          if (pm2Env.exec_interpreter) {
+            envRestartConfig.interpreter = pm2Env.exec_interpreter;
+          }
+          await pm2StartApp(envRestartConfig);
         } catch (err) {
           fs.writeFileSync(envCheck.path, rawEnvBefore, "utf8");
           return {
@@ -2429,6 +2503,7 @@ function createPm2Manager(deps) {
     pm2Describe: pm2Describe,
     pm2StartApp: pm2StartApp,
     pm2RestartProcess: pm2RestartProcess,
+    restartProcess: restartProcess,
     pm2StopProcess: pm2StopProcess,
     pm2DeleteProcess: pm2DeleteProcess,
     getPm2Data: getPm2Data,
